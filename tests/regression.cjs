@@ -1,0 +1,173 @@
+// Run with Node 20+ from the project root: node tests/regression.cjs
+// Use N=50 MODE=trail,deep,abyss for a longer balance run.
+// Tests run the same rules as index.html, without creating a DOM or touching player saves.
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const { webcrypto: crypto } = require('node:crypto');
+const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+const script = html.split('<script>')[1].split('// Sprite sheets')[0];
+assert.ok(script.includes('function newRun(') && script.includes('function bindGear('));
+function check(name, test) {
+  vm.runInNewContext(script + '\n' + test + '\n})();',
+    {assert, crypto, console, process: {env: process.env}}, {filename: name, timeout: 240000});
+}
+
+check('map', `
+let total=0;
+for(let i=1;i<=40;i++)for(let mode in modes){
+ newRun(mode,i); if(mode==="daily")s.seed=i*9001;
+ for(let f=1;f<=s.end;f++){
+  s.floor=f;floor();
+  let v=new Set([s.p]);for(let p of v)for(let d of card)if(on(p+d))v.add(d+p);
+  assert.equal(v.size,s.tiles.reduce((a,b)=>a+b));assert(v.has(s.exit));
+  let all=[...s.mobs,...s.features,...s.traps,...s.loot].map(o=>o.p);
+  assert.equal(all.length,new Set(all).size);assert(all.every(p=>v.has(p)));
+  for(let p of v)if(!room(p)){
+   // Passage components have no 2x2 blocks. Every passage has six or more cells.
+   for(const x of [-1,1])for(const y of [-W,W])assert(![p+x,p+y,p+x+y].every(on));
+   if(card.some(d=>room(p+d))){
+    let passage=new Set([p]);
+    for(let q of passage)for(let d of card)if(on(q+d)&&!room(q+d))passage.add(q+d);
+    assert(passage.size>=6);
+   }
+   
+  }
+  effects=[];total++
+ }
+}console.log(total,'floors OK')
+`);
+
+check('rules', `
+function reset(seed=123){
+ newRun('trail',seed);s.mobs=[];s.traps=[];s.loot=[];s.features=[];s.bag=[];s.face=1;effects=[];reveal()
+}
+function valid(){
+ for(let n of [s.p,s.lv,s.turn,s.hp,s.food,s.max,atk(),def(),s.gold])assert(Number.isFinite(n));
+ assert(on(s.p));assert(!enemy(s.p));assert(s.hp<=s.max);assert(s.bag.length<=CAP);
+ const all=s.mobs.map(e=>e.p);
+ assert.equal(new Set(all).size,all.length);
+ assert(all.every(on));
+ for(let e of s.mobs)assert(e.hp>0);
+ for(let k of ['weapon','shield','bracelet'])if(s[k])assert(eq(k)&&kind(eq(k))===k)
+}
+reset();
+for(let k of ['archer','spitter']){
+ for(let zone of [0,1,2,3]){
+  reset();let p=s.p+3,e=spawn(p,k);
+  if(zone===0)s.zones[s.p]=0;
+  if(zone===1)s.zones[p]=0;
+  if(zone===2)s.zones[p]=2;
+  tick();assert.equal(s.hp===24,zone!==3);
+  if(zone===3){let hp=s.hp;tick();assert.equal(s.hp,hp)}
+ }
+ reset();let e=spawn(s.p+3,k);spawn(s.p+2,'rat');act(e);assert.equal(s.hp,24)
+}
+reset();s.tiles[s.p+1]=0;move(1);assert.equal(s.turn,0);
+let e=spawn(s.p+1+W,'rat');attack();assert.equal(e.hp,e.max);assert.equal(s.hp,24);
+reset();s.traps.push({p:s.p+1,k:'pit'});move(1);assert.equal(s.floor,2);
+reset();s.traps.push({p:s.p+1,k:'spike'});attack();assert(trap(s.p+1).shown);attack();assert(!s.traps.length);
+reset();let total=0;
+for(let id in itemDefs){
+ reset();let i=make(id);add(i);let e=spawn(s.p+1,'tank');e.sleep=10;reveal();
+ let t=make('ironSword');if(id.includes('identify')){t=make('poison');s.aliases.poison='青の草'}add(t);
+ use(i,t);valid();if(!['treasure','money'].includes(itemDefs[id].kind))assert(s.turn||s.over,id);
+ reset();i=make(id);add(i);spawn(s.p+1,'rat');toss(i);valid();
+ reset();i=make(id);add(i);drop(i);valid();assert.equal(item(s.p).id,id);pickup();assert.equal(s.bag.length,id==="coins"?0:1,id);total++
+}
+reset();let w=make('sword'),q=make('spear');add(w);add(q);use(w);bindGear(w,q);assert.equal(w.seal,'spear');assert.equal(s.smelts,0);assert.equal(w.plus,1);assert.equal(s.bag.length,1);
+e=spawn(s.p+2,'tank');let hp=e.hp;attack();assert(e.hp<hp);
+reset();let a=make('sleepStaff');add(a);a.left=1;drop(a);pickup();assert.equal(s.bag[0].left,1);
+reset();s.features=[{k:'shop',p:s.p}];s.stock=[make('potion')];s.gold=100;trade(s.stock[0],true);assert.equal(s.bag.length,1);trade(s.bag[0],false);assert(s.gold<100);assert.equal(s.turn,0);
+reset();let z=make('potion');add(z);e=spawn(s.p+1,'thief');tick();assert.equal(s.bag.length,0);hit(e,100);assert(s.bag.some(i=>z===i));
+reset();let u=make('eyeHerb');add(u);let v=spawn(s.p+3,'mist');assert(!seenMob(v));let before=s.seen.join();use(u);assert.equal(s.seen.join(),before);assert(seenMob(v));
+reset();let g=make('stone',3);add(g);for(let i=0;i<19;i++)add(make('herb'));assert(!add(make('poison')));assert(add(make('stone',4)));assert.equal(g.n,7);valid();
+reset();for(let i=0;i<11;i++)tick();s.floor=3;floor();let layout=s.tiles.join();reset();s.floor=3;floor();assert.equal(s.tiles.join(),layout);
+for(let i=1;i<=150;i++){
+ newRun('deep',179*i);s.floor=i%29+1;floor();
+ for(let n=0;n<180&&!s.over;n++){
+  effects=[];let a=roll(20);
+  if(s.pending)chooseGift(pick(s.offer));
+  if(a===1)attack();else if(a===2&&s.bag.length)use(pick(s.bag));else if(a===3&&s.bag.length)toss(pick(s.bag));else if(a===4)lamp('decoy');else if(a===5)tick();else move(pick(dirs));
+  valid()
+ }
+}
+console.log('Rules, '+total+' items, combat, random sequences OK')
+`);
+
+check('play', `
+function autoPlay(seed,mode='trail',smart=true){
+ newRun(mode,seed);let last=0;
+ const find=id=>s.bag.find(o=>o.id===id);
+ let tried=new Set();
+ const value=o=>o?(itemDefs[o.id].attack||itemDefs[o.id].defense||(kind(o)==='bracelet'?1:0))+(o.plus||0):0;
+ function worth(o){
+  let k=kind(o);
+  if(gear(o))return value(o)>value(eq(k));
+  return k==='food'&&s.bag.filter(i=>kind(i)==='food').length<3||['potion','lifeHerb','herb','healJar','emberSeed','coins','lightningStaff','forgeJar','sleepStaff','stone','ironStone','royalMeal'].includes(o.id)
+ }
+ function plan(){
+  let danger=nearest().filter(e=>e.k!=='runner'&&e.sleep<4),e=danger[0];
+  let close=danger.filter(e=>near(e.p,s.p));
+  let low=s.hp<=s.max*.50;
+  let healItem=(low&&find('healJar'))||find('potion')||find('herb');
+  if(low&&healItem)return use(healItem);
+  if(s.food<20){
+   let o=s.bag.find(i=>kind(i)==='food');
+   if(o)return use(o)
+  }
+  if(smart&&s.mobs.some(e=>e.spell.includes(s.p))){
+   let d=dirs.find(d=>step(s.p,d)&&!enemy(s.p+d)&&!s.mobs.some(e=>e.spell.includes(s.p+d)));
+   if(d)return move(d)
+  }
+  if(close.length){
+   if(smart&&s.energy>=pot()&&(close.length>=2||close[0].boss||low||s.energy===6))return lamp('burst');
+   return move(close[0].p-s.p)
+  }
+  if(e&&smart&&aligned(s.p,e.p)){
+    s.face=dir(s.p,e.p);
+    if(trace(s.p,s.face).includes(e.p)){
+     let o=s.bag.find(o=>o.id==='lightningStaff'&&o.left>0)||find('ironStone')||find('stone');
+     if(o)return use(o)
+    }
+  }
+  if(e&&dist(e.p,s.p)===2&&e.alert&&!e.spell.length&&s.local%4!==0)return tick();
+  let better=s.bag.find(o=>gear(o)&&worth(o));
+  if(better)return use(better);
+  if(find('lifeHerb'))return use(find('lifeHerb'));
+  if(find('forgeJar')&&(eq('shield')||eq('weapon'))){let t=targets(find('forgeJar')).find(o=>worn(o));if(t)return use(find('forgeJar'),t)}
+  if(s.p===s.exit&&!bossAlive())return descend();
+  if(s.bag.length>=CAP){
+   let o=s.bag.find(o=>!worn(o)&&!worth(o));if(o){take(o,true);tick();return}
+  }
+  let dest=s.exit;
+  if(e&&e.boss)dest=e.p;
+  else{
+   let o=s.loot.filter(o=>worth(o)&&!tried.has(o.uid)&&together(s.p,o.p)&&s.bag.length<20).sort((a,b)=>dist(a.p,s.p)-dist(b.p,s.p))[0];
+   if(o){dest=o.p;if(dest===s.p){tried.add(o.uid);pickup();return}}
+  }
+  if(dest===s.p&&bossAlive())dest=s.mobs.find(o=>o.boss).p;
+  let path=route(s.p,dest,false,true);
+  if(path.length)return move(path[0]-s.p);
+  if(nearest().length){let n=route(s.p,nearest()[0].p);if(n.length)return move(n[0]-s.p)}
+  tick()
+ }
+ for(let h=0;h<18000&&!s.over;h++){
+  if(last!==s.floor){last=s.floor;tried.clear();if(process.env.SHOW)console.log(last,s.lv,s.hp,s.max,s.food,s.turn,s.kills,atk(),def(),s.gold)}
+  if(s.pending)chooseGift(['iron','sun','hunt','leaf','ash','lake','frost','star','wing'].find(k=>s.offer.includes(k)));
+  if(s.local>400){if(process.env.STUCK)console.log(seed,s.floor,s.p,s.exit,s.mobs.map(e=>[e.k,e.p]),s.log.slice(-4));s.cause='stuck';break}
+  effects=[];plan();
+  if(s.hp>s.max||s.food>100||!on(s.p)||s.mobs.some(e=>e.p===s.p)||new Set(s.mobs.map(e=>e.p)).size!==s.mobs.length)throw new Error([seed,s.floor,s.turn,'invariant']);
+ }
+ if(process.env.SHOW)console.log(s.log.slice(-6));
+ return {f:s.floor,t:s.turn,k:s.kills,c:s.cause||'stuck',hp:s.hp,lv:s.lv}
+}
+for(let mode of (process.env.MODE||'trail,deep,abyss,daily').split(',')){
+ let result=[],stats={};
+ for(let i=1;i<=(mode==='daily'?1:Number(process.env.N||5));i++){
+  let o=autoPlay(i*797,mode,!process.env.SIMPLE);result.push(o);
+  stats[o.c]=(stats[o.c]||0)+1;
+ }
+ assert(!stats.stuck,'Automated run stalled');console.log(mode,stats,'avg floor',result.reduce((a,o)=>a+o.f,0)/result.length,'avg turns',result.reduce((a,o)=>a+o.t,0)/result.length)
+}
+`);
