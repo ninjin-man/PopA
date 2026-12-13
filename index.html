@@ -128,6 +128,30 @@ small{font-weight:500;font-size:12px;color:var(--gray)}
 .bagbar button{font-size:14px;padding:4px 0;min-height:44px}
 .choice span{overflow-wrap:anywhere;min-width:0}
 .choice strong{flex:none}
+/* The status frame picks up each region's stone and metal. */
+main{--trim:#c09754;--glint:#f3d38e;--hue:#20403f}
+main[data-zone="1"]{--trim:#6097b8;--glint:#9ce5f1;--hue:#273d5d}
+main[data-zone="2"]{--trim:#d27643;--glint:#ffd07a;--hue:#502a2d}
+main[data-zone="3"]{--trim:#ba8699;--glint:#ffc2c1;--hue:#43335a}
+main[data-zone="4"]{--trim:#d19d58;--glint:#ffe0a3;--hue:#402745}
+header{background:radial-gradient(ellipse at 10% 0%,var(--hue),transparent 76%),linear-gradient(#182537,#0c1423);border-color:var(--trim)}
+#head{background:repeating-linear-gradient(130deg,#ffffff03 0 2px,transparent 2px 6px)}
+#floor{color:var(--glint)}#zone{border-color:var(--trim)}
+#head:after,#log:before{content:'';position:absolute;left:50%;bottom:-5px;width:7px;height:7px;transform:rotate(45deg);background:var(--glint);border:1px solid #251e21;box-shadow:inset 0 0 0 1px var(--trim)}
+#log{border-top-color:var(--trim);background:linear-gradient(110deg,var(--hue),#101a2a 88%)}
+#log:before{top:-5px}
+#log div:first-child{color:#c5d7d5}
+#log div:first-child.gold{color:#f0cd89}
+#log div:first-child.red{color:#ffaea3}
+#pad button,#actions button{border-radius:6px;box-shadow:inset 0 1px #ffffff26,inset 0 -4px #02061546,inset 0 0 0 2px #14213151,0 2px #050912}
+#pad #wait,#actions #quick{border-color:#ae8e56}
+#actions #atk{background:radial-gradient(ellipse at 50% 0,#bd6145,transparent 79%),linear-gradient(#9f473a,#632534);border-color:#f5b166}
+#actions #bag{background:radial-gradient(ellipse at 50% 0,#36857b,transparent 79%),linear-gradient(#245751,#163d3e);border-color:#7dbcae}
+#guardian{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:#080e20e8;border:1px solid #dcad65;padding:3px 9px 5px;color:#ffe9ba;font-size:12px;font-weight:bold;white-space:nowrap;text-align:center;pointer-events:none}
+#guardian div{background:#541f32;height:5px;margin-top:2px;min-width:90px}
+#guardian i{display:block;background:linear-gradient(#ffd582 20%,#ff754d 30% 80%,#d53232 80%);height:100%;transition:width .17s}
+@media(max-height:480px){#guardian{font-size:11px;top:3px;padding:1px 5px 3px}}
+@media(prefers-reduced-motion:reduce){.bar b,#guardian i{transition:none}}
 </style>
 </head>
 <body>
@@ -140,7 +164,7 @@ small{font-weight:500;font-size:12px;color:var(--gray)}
 <div><div id="sat" class="line"></div><div class="bar"><b id="food"></b></div></div>
 </div>
 </header>
-<div id="stage"><canvas id="field" aria-label="迷宮。主人公を中心に表示"></canvas><canvas id="mini" width="153" height="147"></canvas><div id="stats"></div><div id="hint"></div></div>
+<div id="stage"><canvas id="field" aria-label="迷宮。主人公を中心に表示"></canvas><canvas id="mini" width="153" height="147"></canvas><div id="guardian" hidden></div><div id="stats"></div><div id="hint"></div></div>
 <button id="log" aria-label="冒険の記録" aria-live="polite"></button>
 <footer>
 <div id="pad"></div>
@@ -317,7 +341,7 @@ const roll=n=>Math.floor(rng()*n),pick=a=>a[roll(a.length)],chance=n=>rng()<n,
  bossAlive=()=>s.mobs.some(e=>e.boss),name=e=>beasts[e.k][0],
  isFree=p=>on(p)&&p!==s.p&&!enemy(p)&&!item(p)&&!feature(p)&&!trap(p);
 function say(msg,tone=''){s.log.push([msg,tone,s.turn]);if(s.log.length>300)s.log.shift();signal=msg}
-function fx(p,type,label='',from=p){effects.push({p,type,label,from})}
+function fx(p,type,label='',from=p,model=''){effects.push({p,type,label,from,model})}
 function trace(p,d,length=8){
  const line=[];for(let n=0;n<length&&step(p,d);n++){p+=d;line.push(p);if(enemy(p)||p===s.p)break}return line
 }
@@ -356,8 +380,8 @@ function newRun(mode='trail',seed=crypto.getRandomValues(new Uint32Array(1))[0],
 }
 function spawn(p,k,boss=false){
  if(p===s.p||!on(p)||enemy(p))return;
- const [,hp,atk]=beasts[k],tier=s.scale-1,max=hp+Math.floor(tier*(boss?2.9:1.62));
- let e={p,k,uid:++s.uid,hp:max,max,atk:atk+Math.floor(tier*.84),boss,sleep:0,poison:0,slow:0,alert:0,cd:0,spell:[],cycles:0};
+ const [,hp,atk]=beasts[k],tier=s.scale-1,pressure=s.end>=30?Math.floor(s.floor/(s.end===30?8:22)):0,max=hp+Math.floor(tier*(boss?3.2:1.62)+(boss?s.biome*3:0)+pressure*(boss?6:1));
+ let e={p,k,uid:++s.uid,hp:max,max,atk:atk+Math.floor(tier*.84)+(boss?s.biome:0)+pressure,boss,sleep:0,poison:0,slow:0,alert:0,cd:0,spell:[],cycles:0};
  s.mobs.push(e);return e
 }
 function makeRooms(){
@@ -457,6 +481,8 @@ function floor(){
  for(let i=0;i<3+roll(4);i++){
   let p=all();if(isFree(p))s.traps.push({p,k:pick(s.boss?['spike','warp','snare']:Object.keys(marks)),shown:false})
  }
+ // Guarantee one early defensive option without altering the topology or other loot.
+ if(f===2&&!s.boss&&!s.loot.some(o=>kind(o)==='shield'))put(free(home),'leatherShield');
  book.best[s.mode]=Math.max(book.best[s.mode]||0,f);reveal()
 }
 
@@ -492,21 +518,27 @@ function hit(e,n,t='hit',track=true){
  if(e.hp>0){say(name(e)+'に '+n+' ダメージ。');return}
  s.mobs.splice(s.mobs.indexOf(e),1);s.kills++;let xp=Math.ceil((beasts[e.k][3]+Math.floor(s.scale*.8))*(band('fortune')?1.25:1));
  s.xp+=xp;s.energy=Math.min(6,s.energy+1+(hasSeal('shortSword')&&chance(.35)?1:0));if(hasSeal('club'))feed(1);s.gold+=e.k==='runner'?64:3+roll(6)+Math.floor(s.floor/2);
- fx(e.p,'dust');say(name(e)+'を倒した。経験値 +'+xp,'gold');
+ fx(e.p,'vanish','',e.p,e.k);say(name(e)+'を倒した。経験値 +'+xp,'gold');
  if(e.stolen){if(!add(e.stolen))place(e.stolen,e.p);say('盗まれた品を取り戻した！','gold')}
  if(e.k==='bud')feed(4);
  if(gift('hunt'))heal(2);
- if(e.boss){s.energy=6;heal(Math.ceil(s.max/3));say('封印が解け、階段が輝きだした。','gold')}
+ if(e.boss){fx(e.p,'victory');s.energy=6;heal(Math.ceil(s.max/3));say('封印が解け、階段が輝きだした。','gold')}
  else if(chance(band('finder')?.32:.13))place(make(pick(['stone','herb','seed','potion','berry','ironStone','rice'])),e.p);
  while(s.xp>=need()&&s.lv<99){s.xp-=need();s.lv++;s.max+=s.lv>25?2:3;heal(4);fx(s.p,'level','Lv '+s.lv);say('レベル '+s.lv+' に上がった！','gold')}
 }
-function strike(e){
- let n=atk()+roll(3)-1+(e.hp===e.max?4*gift('frost'):0);
+function strikePower(e){
+ let n=atk()+(e.hp===e.max?4*gift('frost'):0);
  if(hasSeal('battleAxe')&&['tank','warden'].includes(e.k))n+=5;
  if(hasSeal('crystalBlade')&&e.hp===e.max)n+=3;
- if(hasSeal('katana')&&chance(.2))n*=2;
+ return n
+}
+function strike(e){
+ const crit=hasSeal('katana')&&chance(.2);
+ let n=(strikePower(e)+roll(3)-1)*(crit?2:1);
+ if(crit){fx(e.p,'crit','会心');say('会心の一撃！','gold')}
  let targets=hasSeal('windBlade')?s.mobs.filter(q=>q!==e&&near(s.p,q.p)&&dist(q.p,e.p)<=1):[];
- fx(e.p,'slash','',s.p);hit(e,n);for(const q of targets)hit(q,Math.ceil(n/2))
+ fx(e.p,'slash','',s.p,eq('weapon')?.id);hit(e,n);
+ for(const q of targets){fx(q.p,'gust','',s.p);hit(q,Math.ceil(n/2))}
 }
 function attack(){
  let e=enemy(trace(s.p,s.face,hasSeal('spear')?2:1).at(-1));
@@ -587,19 +619,33 @@ function lamp(k){
  let a=s.mobs.filter(e=>near(s.p,e.p));
  if(k==='burst'&&!a.length){say('隣に敵がいない。');return}
  s.energy-=pot();fx(s.p,'aura');
- if(k==='burst')for(let e of a){e.sleep=Math.max(1,e.sleep);e.spell=[];hit(e,atk()+3,'magic')}
+ if(k==='burst')for(let e of a){if(!e.boss||!e.steady){e.sleep=Math.max(1,e.sleep);e.spell=[];if(e.boss)e.steady=3}
+  else say('守り手は踏みとどまった。');hit(e,atk()+3,'magic')}
  else {s.decoy={p:s.p,turns:4};say('残像に魔物の視線が集まる。','gold')}
  tick()
 }
+// Waiting guards the first direct hit only. It never carries to the next turn.
+function brace(){
+ s.braced=true;tick();delete s.braced
+}
+function taken(base,magic=false){
+ const flat=base-def()-(magic&&hasSeal('dragonShield')?4:0);
+ return Math.max(1,flat)
+}
+function forecast(e){
+ let n=strikePower(e),a=taken(e.atk),b=taken(e.atk+1);
+ return '打撃 '+(n-1)+'〜'+(n+1)+'　被ダメージ '+a+(a===b?'':'〜'+b)+(e.spell.length?'　予告技 '+taken(e.atk+4,true):'')
+}
 function harmBy(e,base,ranged=false,magic=false){
- if((band('dodge')||hasSeal('windShield'))&&chance(.18)){say('身をかわした！');return}
+ if((band('dodge')||hasSeal('windShield'))&&chance(.18)){say('身をかわした！');fx(s.p,'avoid','回避',e.p);return}
  
- if(ranged&&hasSeal('mirrorShield')&&!magic){say('鏡が攻撃をはね返した！');hit(e,base,'magic');return}
- let damage=Math.max(1,base-def()-(magic&&hasSeal('dragonShield')?4:0));
+ if(ranged&&hasSeal('mirrorShield')&&!magic){say('鏡が攻撃をはね返した！');fx(e.p,'returnShot','',s.p);hit(e,base,'magic');return}
+ let damage=taken(base,magic);
+ if(s.braced&&!magic){s.braced=false;damage=Math.ceil(damage*.6);fx(s.p,'block','',e.p);say('身構えて衝撃を抑えた。','gold')}
  if(s.guard)s.guard--;hurt(damage,name(e));if(s.over)return;
  if(!e.seal&&e.k==='hungry')feed(-7);
  if(!e.seal&&e.k==='spitter')feed(-3);
- if(!e.seal&&e.k==='leech'&&!e.cd){e.hp=Math.min(e.max,e.hp+damage);e.cd=3}
+ if(!e.seal&&e.k==='leech'&&!e.cd){e.hp=Math.min(e.max,e.hp+Math.min(damage,Math.ceil(e.max/3)));e.cd=3}
  if(!e.seal&&e.k==='thief'&&!e.stolen&&!hasSeal('bronzeShield')){
   let o=pick(s.bag.filter(o=>!worn(o)&&!o.pin));if(o){e.stolen=o;take(o,true);say(label(o)+'を盗まれた！','red')}
  }
@@ -620,7 +666,7 @@ function warn(e,target){
    if(kind==='bell'?dist(e.p,q)===dist(e.p,target):t===0?dist(q,target)<=1&&(X(q)===X(target)||Y(q)===Y(target)):t===1?aligned(e.p,q):dist(e.p,q)<=1||Y(q)===Y(target))tiles.push(q)
   }
  }
- e.spell=tiles.filter(p=>on(p)&&together(e.p,p));say(name(e)+'が力をためた！','red')
+ fx(e.p,'charge','',target,e.k);e.spell=tiles.filter(p=>on(p)&&together(e.p,p));say(name(e)+'が力をためた！','red')
 }
 // Sight is local. Remember a doorway, never the player's path through fog.
 const senses=(p,q)=>p===q||together(p,q)||near(p,q),
@@ -633,6 +679,7 @@ const senses=(p,q)=>p===q||together(p,q)||near(p,q),
 function intent(e){
  let a=[];
  for(let [id,label] of [['sleep','眠り'],['bind','拘束'],['confused','混乱'],['seal','封印'],['slow','鈍足'],['poison','毒'],['share','痛み分け']])if(e[id])a.push(label+e[id]);
+ if(e.steady)a.push('波に耐性 '+e.steady);
  let mode=e.sleep?'休眠中':e.confused?'ふらつき中':e.spell.length?'発動直前':distracted(e)?'残像に注目':e.stolen?'盗品を持って逃走':e.k==='runner'?'逃走':near(e.p,s.p)?'隣接':linedUp(e)?'射線内':e.k==='priest'&&specialReady(e)?'回復可能':e.alert?'追跡中':'待機中';
  if(e.cd>1)a.push('再使用まで '+(e.cd-1)+'手');
  return [mode,...a].join(' ・ ')
@@ -650,7 +697,12 @@ function pickBest(list,score){
  return a.length>1?pick(a):a[0]
 }
 function patrol(e){
- if(e.boss||e.k==='warden'||e.bind||s.local%4!==e.uid%4)return;
+ if(e.bind)return;
+ if(e.boss){
+  if(!together(e.p,s.exit))travelMob(e,route(e.p,s.exit)[0]);
+  return
+ }
+ if(e.k==='warden'||s.local%4!==e.uid%4)return;
  let a=movable(e).filter(p=>!room(e.p)||together(e.p,p));
  if(!a.length)return;
  if(!e.patrol||e.patrol===e.p||!together(e.p,e.patrol))e.patrol=room(e.p)?pick(s.rooms[room(e.p)-1].spots):0;
@@ -668,7 +720,7 @@ function hunt(e){
   e.alert--;
   if(e.p===e.goal){
    let trail=card.map(d=>e.p+d).filter(p=>on(p)&&p!==e.prev&&!room(p));
-   if(!trail.length||e.search>=3){e.alert=0;return}
+   if(e.boss||!trail.length||e.search>=3){e.alert=0;return}
    e.goal=pick(trail);e.search=(e.search||0)+1
   }
  }
@@ -693,7 +745,7 @@ function hunt(e){
  if(adj||!d){if(!lure){fx(s.p,'lunge','',e.p);harmBy(e,e.atk+roll(2))}else fx(e.p,'distract','?');return}
  if(!e.seal&&same&&shooter(e)){
   let clear=sightLine(e.p,target);
-  if(clear&&!e.cd){e.cd=2;fx(target,'shot','',e.p);if(!lure)harmBy(e,e.atk,true);return}
+  if(clear&&!e.cd){e.cd=2;fx(target,'shot','',e.p,e.k);if(!lure)harmBy(e,e.atk,true);return}
   if(clear&&d>=3)return;
   // Sidestep a blocking ally. Moving and firing always take separate turns.
   let slots=movable(e).filter(p=>dist(p,target)>=2&&sightLine(p,target));
@@ -714,7 +766,7 @@ function hunt(e){
 }
 function act(e){
  if(e.poison>0){e.poison--;hit(e,2,'magic',false);if(e.hp<=0)return}
- if(e.cd)e.cd--;
+ if(e.cd)e.cd--;if(e.steady)e.steady--;
  let skip=e.slow>0&&e.slow%2===0;
  
  if(e.sleep>0){e.sleep--;if(e.boss)e.sleep=0}
@@ -747,13 +799,13 @@ Object.assign(itemDefs,{
  coins:{name:'金貨',kind:'money',value:1,desc:'旅商人との取引に使う。'},
  forgeJar:{name:'鍛冶の壺',kind:'jar',jarEffect:'forge',value:85,desc:'選んだ武器か盾を一段強化する。上限は＋8。'},
  emberSeed:{name:'不死鳥の灯種',kind:'treasure',value:200,desc:'力尽きた時、自動でHPを半分回復して蘇る。'},
- herb:{name:'薬草',kind:'grass',effect:'heal',value:12,desc:'HPが9回復する。'},
+ herb:{name:'薬草',kind:'grass',effect:'heal',value:12,desc:'最大HPの15％を回復する。回復量は9〜18。'},
  scroll:{name:'星読みの巻物',kind:'scroll',effect:'stars',value:35,desc:'この階の地形と罠をすべて明かす。'}
 });
 for(let [id,desc] of Object.entries({
- bindingBall:'命中で1ダメージと3手の移動封じ。隣接攻撃や特技は使える。',sealStaff:'正面の敵の特技を6手封じ、予告を取り消す。通常攻撃は受ける。',confusionHerb:'敵を3手混乱させ、でたらめに歩かせる。',pushStaff:'正面の敵を2マス押す。途中の罠を起動する。',potion:'HPを15回復する。',seed:'満腹度が25回復する。',spear:'攻撃力+3。正面2マス先にも攻撃が届く。',windBlade:'攻撃力+6。狙った敵の両脇も薙ぎ払う。',katana:'攻撃力+4。ときどき会心の一撃が出る。',crystalBlade:'攻撃力+5。無傷の敵への初撃がさらに+3。',
+ blastJar:'隣接する敵全員に10＋レベルの1/3（切り捨て）のダメージ。',bindingBall:'命中で1ダメージと3手の移動封じ。隣接攻撃や特技は使える。',sealStaff:'正面の敵の特技を6手封じ、予告を取り消す。通常攻撃は受ける。',confusionHerb:'敵を3手混乱させ、でたらめに歩かせる。',pushStaff:'正面の敵を2マス押す。途中の罠を起動する。',potion:'最大HPの25％を回復する。回復量は15〜30。',seed:'満腹度が25回復する。',spear:'攻撃力+3。正面2マス先にも攻撃が届く。',windBlade:'攻撃力+6。狙った敵の両脇も薙ぎ払う。',katana:'攻撃力+4。ときどき会心の一撃が出る。',crystalBlade:'攻撃力+5。無傷の敵への初撃がさらに+3。',
  mirrorShield:'守り+2。羽と酸を相手にはね返す。',dragonShield:'守り+3。予告攻撃のダメージをさらに4減らす。',windShield:'守り+5。風を封じた希少な盾。',scoutBracelet:'敵の位置が地図に映る。隠れている敵は除く。',
- sleepHerb:'見えている最も近い敵を4ターン眠らせる。',weakHerb:'正面の隣の敵に2ダメージを与え、攻撃力を2下げる。',shieldScroll:'次の5回の被ダメージを2減らす。',powerScroll:'次の10手、攻撃力が2上がる。',poisonStaff:'正面の敵を毒にし、5手にわたり2ずつダメージ。',slowStaff:'正面の敵の行動が6手の間、一手おきになる。',shareStaff:'正面の敵が次の3回、自分が与えたダメージも受ける。',lightningStaff:'正面の敵に14ダメージ。',knockStaff:'正面の敵を最大5マス吹き飛ばし、3ダメージ。途中の罠を起動する。',flashOrb:'命中時に1ダメージを与え、3ターン眠らせる。',fireFlask:'命中時に5ダメージ。さらに3手、2ずつダメージ。',relic:'帰還すると65Gで換金できる古代の秘宝。'
+ sleepHerb:'見えている最も近い敵を4ターン眠らせる。',weakHerb:'正面の隣の敵に2ダメージを与え、攻撃力を2下げる。',shieldScroll:'次の5回の被ダメージを2減らす。',powerScroll:'次の10手、攻撃力が2上がる。',poisonStaff:'正面の敵を毒にし、5手にわたり2ずつダメージ。',slowStaff:'正面の敵の行動が6手の間、一手おきになる。',shareStaff:'正面の敵が次の3回、自分が与えたダメージも受ける。',lightningStaff:'正面の敵に14＋レベルの半分（切り捨て）のダメージ。',knockStaff:'正面の敵を最大5マス吹き飛ばし、3ダメージ。途中の罠を起動する。',flashOrb:'命中時に1ダメージを与え、3ターン眠らせる。',fireFlask:'命中時に5ダメージ。さらに3手、2ずつダメージ。',relic:'帰還すると65Gで換金できる古代の秘宝。'
 }))itemDefs[id].desc=desc;
 const categories={weapon:'武器',shield:'盾',bracelet:'腕輪',staff:'杖',grass:'草',scroll:'巻物',jar:'壺',food:'食料',throw:'投げ物',heal:'薬',escape:'帰還',treasure:'遺物',money:'金貨'};
 const group=k=>Object.keys(itemDefs).filter(id=>itemDefs[id].kind===k),kind=o=>itemDefs[o.id].kind,stack=o=>kind(o)==='throw',
@@ -807,10 +859,13 @@ function drop(o){
  if(item(s.p)||feature(s.p)||trap(s.p)){say('ここには置けない。');return}
  place(take(o,true),s.p);say(label(o)+'を置いた。');tick()
 }
+const restore=id=>id==='potion'?clamp(Math.ceil(s.max/4),15,30):clamp(Math.ceil(s.max*.15),9,18),
+ throwBoost=o=>4*gift('star')+(['stone','ironStone','heavyRock','silverNeedle'].includes(o.id)?Math.min(6,Math.floor(s.lv/6)):0),
+ bolt=()=>14+Math.floor(s.lv/2),blastLocal=()=>10+Math.floor(s.lv/3);
 function toss(o){
  if(o.pin){say('保護中の品は投げられない。');return}
  let d=itemDefs[o.id],p=trace(s.p,s.face).at(-1);if(!p){say('目の前に壁がある。');return}
- let e=enemy(p);fx(p,'shot','',s.p);let object=take(o);
+ let e=enemy(p);fx(p,'shot','',s.p,kind(o));let object=take(o);
  if(!e){place(object,p);say(label(object)+'を投げた。');tick();return}
  identify(o);
  if(d.effect==='sleep'||d.throwEffect==='sleep'){e.sleep=3;e.spell=[]}
@@ -820,15 +875,15 @@ function toss(o){
  if(d.effect==='weak')e.atk=Math.max(1,e.atk-2);
  if(d.effect==='jump'&&!e.boss){e.spell=[];warpWho(e)}
  if(o.id==='potion'||o.id==='herb'){e.hp=Math.min(e.max,e.hp+(o.id==='potion'?15:9));fx(e.p,'heal','+');say(name(e)+'が回復した。')}
- else hit(e,(d.throwDamage||d.attack||d.defense||(o.id==='stone'?3:1))+4*gift('star'),'magic');
+ else hit(e,(d.throwDamage||d.attack||d.defense||(o.id==='stone'?3:1))+throwBoost(o),'magic');
  tick()
 }
 function cast(o){
  if(!o.left){say('杖に力が残っていない。');return}
  const p=trace(s.p,s.face,10).at(-1),e=enemy(p),d=itemDefs[o.id].staffEffect;
  if(!e){say('その方向に届く敵がいない。');return}
- o.left--;fx(p,'beam','',s.p);say(baseName(o)+'を振った。');
- if(d==='damage')hit(e,14,'magic');
+ o.left--;fx(p,'beam','',s.p,d);say(baseName(o)+'を振った。');
+ if(d==='damage')hit(e,bolt(),'magic');
  if(['knock','push','warp','swap'].includes(d))e.spell=[];
  if(d==='knock'||d==='push'){
   pushMob(e,d==='knock'?5:2);
@@ -852,16 +907,16 @@ function targets(o){
 function use(o,t){
  if(!o||!s.bag.includes(o))return;
  let d=itemDefs[o.id],k=kind(o),a=d.effect||d.jarEffect;
- if(gear(o)){identify(o);s[k]=worn(o)?0:o.uid;say(label(o)+(worn(o)?'を装備した。':'を外した。'),'gold');tick();return}
+ if(gear(o)){identify(o);s[k]=worn(o)?0:o.uid;fx(s.p,'equip','',s.p,k);say(label(o)+(worn(o)?'を装備した。':'を外した。'),'gold');tick();return}
  if(k==='staff'){cast(o);return}
  if(k==='throw'){toss(o);return}
  if(k==='treasure')return;
  if(['identify','change','forge'].includes(a)&&!targets(o).includes(t)||a==='identifyJar'&&!targets(o).length){say('対象になる道具がない。');return}
- let was=unknown(o);identify(o);if(!was)say(baseName(o)+'を使った。');
+ let was=unknown(o);identify(o);if(!['heal','healJar','life'].includes(a)&&k!=='heal')fx(s.p,'use','',s.p,k);if(!was)say(baseName(o)+'を使った。');
  if(k==='grass')feed(3);
  if(k==='escape'||a==='escape'){take(o);finish('return','帰還の術');return}
  if(k==='food'){feed(d.foodGain||25);if(o.id==='staleRice')s.hp=Math.max(1,s.hp-2);say('満腹度が '+s.food+'％ になった。')}
- if(k==='heal'||a==='heal'||a==='healJar')heal(k==='heal'?15:a==='heal'?9:Math.ceil(s.max/2));
+ if(k==='heal'||a==='heal'||a==='healJar')heal(a==='healJar'?Math.ceil(s.max/2):restore(o.id));
  if(o.id==='poison'&&!band('poison'))hurt(3,'毒草');
  if(a==='change'){let id=randomId();while(id===t.id)id=randomId();take(t,true);let i=make(id);add(i);say(label(t)+'が'+label(i)+'に変わった。','gold')}
  if(a==='forge'){t.plus=(t.plus||0)+1;say(label(t)+'に鍛えた！','gold')}
@@ -879,7 +934,7 @@ function use(o,t){
  if(a==='strength'||a==='power')s.power=11;
  if(a==='quick')s.quick=3;
  if(a==='weak'){let e=enemy(s.p+s.face);if(e&&near(s.p,e.p)){e.atk=Math.max(1,e.atk-2);hit(e,2)}}
- if(['blast','quake','blastLocal'].includes(a))for(let e of [...s.mobs])if(a==='blast'||near(s.p,e.p))hit(e,a==='blast'?5:a==='quake'?8:10,'magic');
+ if(['blast','quake','blastLocal'].includes(a))for(let e of [...s.mobs])if(a==='blast'||near(s.p,e.p))hit(e,a==='blast'?5:a==='quake'?8:blastLocal(),'magic');
  if(a==='food')feed(50);
  if(a==='guard')s.guard=5;
  if(a==='summon')for(let i=0;i<2;i++)summon(s.p,pick(ranks[s.biome].split(' ')));
@@ -936,68 +991,47 @@ function spr(k,data,pal={},size=32,y=0,symmetric=false){
 const P={x:ink,k:'#281932',b:'#413454',v:'#675882',l:'#9993b7',s:'#ccd4db',w:'#fffbdf',a:'#a36043',t:'#efae72',f:'#ffdf9e',
  d:'#732540',r:'#c13739',o:'#f36a32',g:'#f1ae39',y:'#ffe783',m:'#173644',u:'#176278',h:'#20a3a6',c:'#65f0cc',j:'#c2ffed',
  z:'#244138',n:'#448052',p:'#91c552',e:'#e2ed76'};
-const hair=`
-............xx.........
-..........xxwx.........
-......xxxxwwwxx........
-....xxwwwwsssssxx......
-...xwwwwsswwwwsssx.....
-..xwswwswsswwsslsx.....
-..xsswssslssllslssx....
-.xwslsslsslslsslllsx...
-.xslsllslblsllslblsxx..
-.xllslblbkblblslbblx...
-.xlblbaaaatbaabbabxx...`;
-const fringe=`
-.xblbatffttttfffabx....
-..xbtabxwffffxwbtabx...
-..xbtffkkffffkkfttxx...
-...xatauuuffauuatxx....
-....xbatfffffftax......
-.....xdrraaaaardx......`;
-const mantle=`
-......xrrooogrddx..xx..
-.....xudrrrrrrdokxxoox.
-....xchmddggddmrroorrx.
-...xwchhbuuyuhkxdrddx..
-...xuhuubmhhumbxxdxx...
-..xubatxmyggyamtx......
-..xbutfxuuaauutfx......
-..xvbaxxhmkkmuhxx......
-.xbvmumhhmbbmuhux......
-.xmkmuuummkkmmumx......
-..xxkkaaakxxaaakx......
-....xttakx..ktttx......
-....xxxxx...xxxxx......`;
-for(let f of ['down','side','up']){
- const face=f==='down'?fringe:f==='side'?`
-.xblbatffttttbaablx....
-..xbtbxwftffabblblx....
-..xbaakkffaaaallbbx....
-...xtaauuftxbblbbx.....
-....xatffatbbkbbx......
-.....xdrraaaaardx......`:`
-.xbblsslsslllblbbbx....
-..xbllslllbllbllbbx....
-..xbbllbllbbblbbbx.....
-...xbbbblbbbbbbbx......
-....xxkbbbbbbkxx.......
-.....xdrraaaaardx......`;
- let body=f==='up'?`
-......xrrrooorrdx..xx..
-.....xudrrrrrrddxxroox.
-....xchhdbbbbmdrroorrx.
-...xwhumxggggxuxdrddx..
-...xuhuxattttaxxxdxx...
-..xumubxaagggaxmx......
-..xubtbxaaaayaxtx......
-..xvbaxxaaaaaabfx......
-.xbvmuhmxxxxxmhhx......
-.xmkmuuummkkmmumx......
-..xxkkaaakxxaaakx......
-....xttakx..ktttx......
-....xxxxx...xxxxx......`:mantle;
- spr('hero'+f,hair+face+body,{w:'#fff8da',s:'#d6dde2',l:'#89abc1',b:'#465879'});
+// The traveller. Front, rear, profile and two three-quarter views; mirror right-facing poses.
+const travelerPal={...P,w:'#fffad8',s:'#d5edee',l:'#91bcd2',b:'#47618b',v:'#31345e',d:'#8b2034',r:'#db3430',o:'#ff7941',m:'#143450',u:'#116175',h:'#24998d',c:'#72e8b4',f:'#ffe3a3'};
+const hair=[
+'.........xx........',
+'......xxxswxx..x...',
+'....xxswwwwwsxxsx..',
+'...xswwwsswwwwwsx..',
+'..xwwsswwwwsswwwsx.',
+'.xwwswwwswwwwsswsx.',
+'.xswwslwwsllswsslsx',
+'xswsllssslbllsllslx',
+'xssllslblbvlblslblx',
+'xlslbsbvblbvbbblbvx'
+];
+const faces={
+ down:'xblbbaaaabaaaabblbx xbbaaxxatttaxxabbvx .xbafxwfffffxwfavx. .xatfxxfffffxxftax. ..xatttffafftttax.. ...xaatffffffaax... .....xaaaaaaax.....',
+ diag:'xblbaaaabaaaablbbvx xbbaxxatttxxablbvvx .xafxwffffxwfablvx. .xtfxxffffxxftabax. ..xttfaffftttaaax.. ...xatfffffaaxxx... ....xxaaaaaxx......',
+ side:'xblbaaabbllbbllbbvx xbaaxxtabbbblblbvvx .xafxwftabvvvbbvvx. .xtfxxffaatabvvvx.. .xatttfftiaavvvx... ..xaaffffaxbvvx.... ....xaaaaxxxxx.....'.replace('i','a'),
+ back:'xblslssllblsslbllbx xblblsllbblblblbbvx .xblbllbvbbvbbvbvx. .xabbvbvvbvbbvvvx.. ..xtaavbbvvvvvvx... ...xatxvvvvvvxx.... ....xxxxxxxxx......',
+ up:'xblslllbbllblllbbvx xblbllblbllbblblbvx .xbblbbvbbbbvbbvvx. .xvvbbvvbbvvbbvvvx. ..xvvvvvvvvvvvvvx.. ...xxvvvvvvvvvxx... .....xxxxxxxxx.....'
+};
+const jacket='...xxorroorrxx... ..xchdrrrrrddhx.. .xchumddgydmuhhx. .xhumbuchhumbuhx. .xumxgubhuugxmux. .xbtxaaaGyagxtbx. .xttxuhuummuxttx. ..xxchuummmuhxx.. ..xhumvxxvvmuhx.. .xummvx..xvvmmux. .xmmxx....xxxmmx. ..xx.........xx..'.replace('G','y');
+const rucksack='...xxorroorrxx... ..xchdrrrrrddhx.. .xchmaaaaaaamuhx. .xhmatfftttaamux. .xumaatggtaaamux. .xbtatagygaatabx. .xtxaataaaataxtx. ..xhaaaaaaaamhx.. ..xhumvxxvvmuhx.. .xummvx..xvvmmux. .xmmxx....xxxmmx. ..xx.........xx..';
+const ribbons=['.xx.....xx.. xrrxxxxxrox. xdoorrroorx. .xddrrrddx.. ...xxxxxx...', '.......xxx.. .xxxxxxrox.. xroorroorx.. xdrrrddxx... .xxxxx......','.........x.. ....xxx.xrx. .xxxrrrxxrx. xrorroorrx.. xdrddrrxx... .xxxxxx.....'];
+for(let [f,face] of Object.entries(faces)){
+ let back=['up','back'].includes(f),profile=f==='side';
+ for(let i=0;i<6;i++){
+  let step=i===1||i===2,swing=i===3,lift=+(step||swing),c=ctx(atlas['hero'+f+['','0','1','s','b','a'][i]]=canvas());
+  let draw=(r,x,y,flip=false)=>rows(c,r,travelerPal,x,y,flip);
+  draw(ribbons[step?i: i===5||swing?1:0],19,15-lift);
+  for(let leg=0;leg<2;leg++){
+   let l=step&&i===leg+1;
+   let x=8+leg*8+(l?(profile?-3:leg?-1:1):0)+(swing?(leg?2:-2):0);
+   draw('..xvx.. .xvvbx. .xaagx. .xttax. xtaaax. xxxxxxx',x,l?24:26,!!leg&&!profile)
+  }
+  draw('xvvvx...xvvvx xvbvx...xvbvx',9,25);draw(back?rucksack:jacket,7,16-lift);
+  draw(hair.join(' '),6-(swing?1:0),1-lift);
+  draw(i===4&&!back?face.replaceAll('xw','ff').replaceAll('xxf','kkf'):face,6-(swing?1:0),11-lift);
+  draw('xorrroorrrrx .xddrrrdddx. ..xxxxgxx...',9,16-lift);
+  if(swing)draw('..xxx. .xchhx xftumx xatxx. .xx...',3,18)
+ }
 }
 const skins=[
  ['3d1c45','893049','df4f45','ff9364','ffe795'],['192140','314679','4277c0','77c4e9','dcf8ff'],
@@ -1130,16 +1164,293 @@ x22121x1122222
 ....x222211x..
 .....xxxxxx...`;
 const sym=(k,str,i,dy=0)=>spr(k,str,skins[i],32,dy,true);
-sym('bud',leaves+blobs,3,3);sym('spitter',blobs,3,5);sym('rat',critter,4,4);
+// Each species has its own silhouette at gameplay scale.
+sym('bud',leaves+blobs,3,3);sym('rat',critter,4,4);sym('bat',wings,2,-1);
 sym('thief',critter.replaceAll('3xwx','1xwx').replaceAll('3xkx','1xkx').replace('aatt','grrr'),5,3);
-sym('hungry',critter.replace('x3rdr34333','x333333333').replace('33fataa','33frroo'),0,3);
-sym('mist',ears+'\n'+critter.trim().split('\n').slice(6).join('\n'),1,2);
-sym('bat',wings,2,-1);sym('alarm',wings.replace('33w','3gg'),4,-2);
-sym('archer',ears+'\n'+critter.trim().split('\n').slice(6).join('\n').replaceAll('ff','yy').replaceAll('tt','22'),5,1);
-sym('runner',ears+'\n'+blobs,4,3);sym('leech',leaves+blobs.replace('33333\nx223','33ww3\nx223'),0,3);
-sym('flare',ears+'\n'+blobs,0,2);sym('tank',knight,5,2);sym('warden',knight,2,2);
-sym('priest',knight.replaceAll('gg','cc'),1,-1);sym('bell',crown+kingBody,4);
-sym('moon',crown+kingBody,1);sym('king',crown+kingBody,2);
+sym('warden',knight,2,2);sym('king',crown+kingBody,2);
+sym('archer',`
+.x..........
+.xx.........
+.x5xxx....xx
+.x5444xxxx4g
+..x554434gg2
+..x235544322
+..x3yy255322
+.x3ywwy25433
+.x3ywxxgyx22
+.x3gyxxagxgg
+x432gggaagyo
+x543222ffaaa
+x4432wffafff
+x34323fffaft
+x23423taffta
+x123221tatat
+.x113221aaa2
+.xx11x22xxx2
+...xx.gggx.x
+......xax...
+`,4,0);
+sym('hungry',`
+........xxxx
+......xx4554
+.....x444433
+....x4433333
+...x43333333
+...x333xx333
+...x232wxxff
+...x332xxfta
+..xx22ffttxr
+.x43x2ttaxro
+x4333x22axrr
+x3ss33x212xx
+xwsws3x11222
+xwswsx221112
+xslxlxx21111
+.x.x...xxxxx
+`,2,6);
+sym('spitter',`
+........xx..
+.......x54x.
+.......x43xx
+........xx..
+.......xxxxx
+....xxx55444
+...x55j44333
+..x5jj433444
+..x544334333
+.x443333xx33
+.x43x3333xxx
+.x33xx333333
+x432wxx332kk
+x332xxx32k22
+x3233332k2oo
+x23322221k2r
+x12221111x11
+.xx111xxx.xx
+...xxx......
+`,3,4);
+sym('mist',`
+.x..........
+.xxxx.......
+.x5s4x......
+..x5s4x.....
+..x5sl4xxxxx
+..x5bl444555
+...x34455555
+..x445555554
+.x5s55455543
+..x554333453
+.xx544xxxx54
+x5s4533rrx45
+.xs554444555
+..xxx5sss5xx
+....x33sssss
+...x54433rrr
+..x5433rrgyr
+..x5432xxrrx
+...x32x5sx1x
+....xxx44x1x
+.......xxx..
+`,1,3);
+sym('runner',`
+...........x
+..........x5
+.........x54
+.........x4g
+...xx...x44a
+..x54xxx5443
+..x445554433
+...x34433333
+....x3333xx3
+..xxx4443xwx
+.x554x333xkx
+x54g44x3333g
+x4gya4x22g22
+x4aya4x33gag
+.x4g4x2311ga
+..xxx122xx11
+....x33x..x3
+...x443x..x3
+...xxxx....x
+`,4,4);
+sym('leech',`
+.........xxxx
+....xxx.x4543
+...x544x45543
+...x454x33433
+..x4333244333
+.x44333222222
+.x33322xx11xx
+..x223xwwxxww
+...x2x1sw11ws
+.xx2x11111111
+x554x11111111
+x433x1w11ww11
+.x23xxws1ss1w
+..xx32xxxxxxx
+...x323322112
+....xx22xx22x
+......xx..xzn
+.xx.......xpn
+.xepxx....xpn
+..xpnnxxxxxnn
+...xnnznpppzn
+....xxxzzznnz
+.......xxxxxx
+`,0,2);
+sym('flare',`
+...........x
+......x...xy
+.....xox..xy
+.....xoyxxyo
+......xoggog
+....xx3x3333
+...x45443333
+..x4433xx333
+..x4333xwyx3
+...x3332xkx3
+...x43a33333
+....x3aaaa22
+..xx.x2ffaaa
+.xooxx3x2ggg
+xygox343xaay
+xgoox234xaag
+.xrx33x21xaa
+..x443x11xxx
+..xxxxx..xxx
+`,0,4);
+sym('alarm',`
+...........x
+..........xg
+.........xyg
+.x.......xgo
+.x5xx...xxrr
+.x455xx.x445
+..x5443x4455
+...x544x3xx4
+..x5543x3xwx
+...x443x3xkx
+....x344332g
+...x5443233t
+....xx332gff
+......x2ygga
+.......xgyyy
+.......xgyga
+......xyggag
+......xaaaaa
+.......xxggx
+.........xxx
+`,4,-1);
+sym('tank',`
+........x...xx
+.......x5xxx45
+....xxx5444454
+...x5554344443
+..x54433x2222x
+..x43332x4333x
+.x55432x544432
+x544322x433223
+x43221x3221111
+x3221x3x1xwyx1
+x111x33x2xxrx1
+.x4x543x332232
+.x3x432x23332x
+..xx3211x21111
+..x3311xx11122
+..x44321x22xxx
+..xwswswx43x..
+..xxxxxxxwswx.
+.........xxxx.
+`,5,5);
+sym('priest',`
+...........yx
+.........yy..
+........y..x.
+.......y..x5x
+.......y.x5j5
+......y.x54c4
+.......x54343
+.x....x432233
+.x5x..x432111
+.xj5xxx32xwcx
+..xj54432xxhx
+..x4433x21122
+...x4332x3ggy
+....x3222x3ag
+...x5x21xx4hc
+..x54xx1x54ch
+...xx..x543hh
+......x5433uh
+.....x54332ug
+....x44333223
+....xxx322xxx
+.......xxx...
+`,1,0);
+sym('bell',`
+.............xxx
+............xgyg
+...........xgyyy
+...........xgaxx
+...........xgaxx
+......xx..x4ggga
+.....x54xx554455
+....x54344555444
+....x34333344333
+..xx1x22222ggggg
+..x4x1x433344gg3
+..x4x.x322xx1222
+..x3x.x321wyxx11
+..x3xx4321xoryyy
+..x2xx43321xx11x
+..x2xx4333222222
+..x3x4433ggg4444
+..x3x43ggaaag33g
+.xgyx4gagggaagg5
+.xygx4gaaaggaga5
+.xgax43gggaaagg5
+.xaax3322gggg2gg
+..x.x44433333333
+..xx555444444444
+.x54443333333333
+.x33322222222222
+..xxxxxxxxxxxxxx
+.............xgg
+............xgyy
+............xgga
+.............xxx
+`,4);
+sym('moon',`
+...xx...........
+..x5x.....x.....
+.x5x.....x5x....
+.x5x.....x54x...
+x5sx.....x554x..
+x5lx.....x5s44xx
+x5lx....x45s3455
+x5slx...x4532345
+.x5slx..x5433445
+.x45s4xx45444444
+..x4555445543344
+...x4455554xx233
+..xx33455432yxx3
+.x5544554432yyx4
+..x4455543322245
+..xx33555444335s
+.x544345555455sx
+..x34334555555ss
+.x543233445sss44
+..x432223345s422
+...x3223322353gg
+..x4333433212gyy
+..x33333221xx2gg
+.x43321221x..x22
+.x333x1121x..x32
+.x321x.121x..x32
+..xxx.x432x..x43
+......x443x.x444
+.....xsswsx.xsws
+.....xxxxxx.xxxx
+`,1);
 spr('weapon',`
 .............xxx
 ............xwwx
@@ -1183,29 +1494,61 @@ atlas.escape=atlas.scroll;
 spr('torch','......g..... .....gg..... ...g.yy..... ...ogwyg.... ..ogwwygo... ..oywwygro.. ...oyygro... ...drrrd.... .xyyyyyygx.. ..xgttggx... ...xaggx.... ...xbabx.... ...xagax.... ....xxx.....',{},16);
 spr('fern','...........ep... ...e.....epn.... ..epn..epnn..pp. ...ppn.pnz.ppnz. .pp.npnnzepnz... .ennpnnzznnz.pp. ...znznznnzpnz.. .....zzzzzz.....',{},16);
 spr('gem','.......j....... ......jcc...... ..c...jchu..... ..jc.jcchu..c.. .jchujchhu.jc.. .jchuuchuujchu. ..uhuuuhmuhhu.. ...ummummumu...',{},16);
-// Alternate step poses, plus wing and scarf frames.
-for(let pose of ['down','up','side']){
- let base='hero'+pose;
- for(let step of [0,1]){
-  let a=atlas[base+step]=canvas(),c=ctx(a),source=atlas[base];
-  c.drawImage(source,0,0,32,25,0,0,32,25);
-  c.drawImage(source,0,25,14,7,step?1:-1,step?23:25,14,7);
-  c.drawImage(source,14,25,18,7,step?13:15,step?25:23,18,7);
-  if(step){c.clearRect(22,16,10,6);rows(c,'....xx. .xxxrox xroorx. .xddx..',P,21,16)}
+// Small alternate pixel poses for wings, feet, petals, bells and the fox's ears.
+const flyers=['bat','archer','alarm','priest'];
+for(let id in beasts){
+ const f=atlas[id],w=flyers.includes(id),feet=['rat','runner','tank','warden','thief','mist','hungry','flare','king','moon'].includes(id);
+ for(let i of [0,1]){
+  let c=ctx(atlas[id+'step'+i]=canvas());
+  if(w){
+   let cut=id==='priest'?10:8;
+   c.drawImage(f,cut,0,32-2*cut,32,cut,0,32-2*cut,32);
+   for(let j=0;j<cut;j++)for(let x of [j,31-j]){
+    let dy=Math.round((cut-j)*(i?.74:-.55));
+    c.drawImage(f,x,0,1,32,x,dy,1,32)
+   }
+  }else if(feet){
+   let y=['king','moon'].includes(id)?26:25;
+   c.drawImage(f,0,0,32,y,0,0,32,y);
+   for(let l=0;l<2;l++)c.drawImage(f,16*l,y,16,32-y,16*l+(l===i?(l?-1:1):0),y-(l===i?2:0),16,32-y)
+  }else if(id==='bell'){
+   c.drawImage(f,0,0,32,27,0,0,32,27);c.drawImage(f,0,27,32,5,i?2:-2,26,32,5)
+  }else if(id==='leech'){
+   c.drawImage(f,0,0,32,20,i?1:-1,i?1:-1,32,20);c.drawImage(f,0,19,32,13,0,19,32,13)
+  }else{
+   c.drawImage(f,0,0,32,19,i?1:-1,i?2:0,32,19);
+   c.drawImage(f,0,19,32,13,0,19,32,13)
+  }
  }
 }
-for(let k of ['alarm','bat']){
- let a=atlas[k+'flap']=canvas(),c=ctx(a),source=atlas[k];
- c.drawImage(source,9,0,14,32,9,0,14,32);
- for(let i=0;i<9;i++)for(let x of [i,31-i])c.drawImage(source,x,0,1,32,x,Math.round((9-i)*.74),1,32)
+// Miniature equipment uses the same light direction as the traveller.
+spr('blade','.........x ........xw .......xws ......xwsb .....xwsbx ....xwsbx. x..xwsbx.. xyxwsbx... .xggbx.... ..xgygx... .xax.xgx.. xrx...x... yx........',{s:'#88c8e6'},14);
+spr('buckler','..xxxxx.. .xgyyygx. xygchhugx xghcjhugx xghjhhugx xghhhhumx .xuuhumx. .xgummgx. ..xgmgx.. ...xgx... ....x....',{},12);
+spr('ironBuckler','..xxxxx.. .xswwwsx. xsllllbsx xslvwsvsx xslwllvsx xsvllvvsx .xbvvvbx. .xslbbsx. ..xsbwx.. ...xsx... ....x....',{},12);
+spr('axe','.....x....... ....xwx...... ...xwsx..xxx. ..xwsbbxxsgx. .xwsxxsgygx.. xssxxsgyxxx.. .xx.xagxslsx. ...xax..xwsx. ..xax...xwsx. .xax...xwwsx. xgx...xssbx.. xx....xxxx...',{},14);
+spr('pole','...........xx ..........xwx .........xwsx ........xwsx. .......xsbx.. ......xygx... .....xrgx.... ....xatx..... ...xatx...... ..xatx....... .xatx........ xatx......... xxx..........',{},14);
+const handItem=o=>!o?'':o.id==='battleAxe'?'axe':o.id==='spear'?'pole':'blade';
+function lightStamp(id,x,y,n,flipped){
+ if(!atlas[id+'Glow']){
+  let c=ctx(atlas[id+'Glow']=canvas());c.drawImage(atlas[id],0,0);
+  c.globalCompositeOperation='source-in';box(c,0,0,32,32,'#fff9db')
+ }
+ stamp(g,id+'Glow',x,y,n,flipped)
 }
-for(let [k,id] of [['bell',4],['king',2],['moon',1]]){
- let c=ctx(atlas[k]),pal={...P,...skins[id]};
- if(k==='king')for(let d of [1,-1])rows(c,'...yx ..xgx ..x4x .x32x x432x .x31x ..x1x',pal,d===1?0:27,9,d===-1);
- if(k==='moon')for(let d of [1,-1])rows(c,'..xwwx. .xwxx.. xwx.... xwx.... xwx.... .xwxx.. ..xwwx.',pal,d===1?0:25,1,d===-1);
- if(k==='bell')rows(c,'xxxggxxx .xgyygx. .xgwwgx. xggyyggx xxggggxx ...gg...',pal,12,13)
+function traveler(x,y,step,swing,t){
+ let face=s.face,fromRight=[1,1-W,1+W].includes(face),profile=Math.abs(face)===1;
+ let angle=profile?'side':face===W?'down':face===-W?'up':face<0?'back':'diag';
+ let pose='hero'+angle+(swing?'s':step?String(s.turn&1):t%3600>3480?'b':t%960>510?'a':'');
+ let rear=angle==='up'||angle==='back',blade=handItem(eq('weapon')),shield=eq('shield'),dx=fromRight?-1:1;
+ const hand=(id,ox,oy,n,flip)=>stamp(g,id,x+dx*ox,y+oy-(step?1:0),n,!!flip!==fromRight);
+ let sword=()=>{if(blade&&!swing)hand(blade,-12,3,17,true)};
+ let guard=()=>{if(shield)hand(['ironShield','mirrorShield','towerShield'].includes(shield.id)?'ironBuckler':'buckler',9,6,15,false)};
+ if(rear)sword();if(profile||rear)guard();
+ stamp(g,pose,x,y-4,39,fromRight);
+ if(!rear)sword();if(!profile&&!rear)guard();
+ return pose
 }
-
+for(let d of [1,-1])rows(ctx(atlas.king),'...yx ..xgx ..x4x .x32x x432x .x31x ..x1x',{...P,...skins[2]},d===1?0:27,9,d===-1);
 // Terrain materials, wall relief, ledges and foliage.
 const colors=[
  '081422 112938 1a3a4a 27566a 447278 729587 253e3f 425955 5a7064 768977 9ca983 214031 407c3d 87b944 d4ec65',
@@ -1215,6 +1558,117 @@ const colors=[
  '100f1b 20192e 322841 4c3962 695276 b68593 372b4a 544165 645174 84698c a48699 4b2d55 834473 aa6787 f8d27f'
 ].map(a=>a.split(' ').map(x=>'#'+x));
 function noise(p,k=0){let r=Math.imul(p+17,0x45d9f3b)^Math.imul(k+37,0x3449eb);r=Math.imul(r^(r>>>16),0x45d9f3b);return (r^(r>>>16))>>>0}
+const climate=[
+ ['#254e37','#469451','#a9d546','#f8f08a','#bcf666','#22423e'],
+ ['#263c81','#256ebe','#49dbe2','#deffff','#6cecff','#1d3059'],
+ ['#751d25','#cd3d18','#ff902c','#fff498','#ff6c23','#442236'],
+ ['#632e62','#bc5391','#ff9fb4','#ffe9c0','#ffbad4','#432858'],
+ ['#483364','#9f664c','#efb960','#fff9b4','#ffcc68','#322650']
+];
+const floorTone=[
+ ['#223838','#36514b','#49635b','#516b60','#667c68','#92a178'],
+ ['#172846','#273d63','#374f75','#405f82','#52799c','#8cb6ce'],
+ ['#40202c','#52313a','#674146','#744c48','#956352','#c88767'],
+ ['#2a2449','#443861','#574c76','#625580','#7f7096','#b4a2c5'],
+ ['#201d36','#322747','#443357','#4e3c64','#655076','#967695']
+];
+// The wall top, capstones and hanging growth share a border across adjacent tiles.
+function decorate(c,b,r,front,side){
+ let [dark,mid,light,white,,deep]=climate[b],x=side||r(25)+4,y=front?3:14;
+ const R=(a,z,w,h,t)=>box(c,a,z,w,h,t);
+ if(b===0||b===3){
+  for(let l=0;l<4;l++){
+   let ox=x-11+r(23),oy=y-3+r(9);
+   for(let i=0;i<8;i++){
+    let u=ox+r(16)-8,v=oy+r(8)-5;
+    R(u-2,v+1,7,4,deep);R(u,v,5,4,dark);R(u-1,v,5,2,mid);R(u,v-1,3,1,light);
+    if(!r(4))R(u+1,v,1,1,white)
+   }
+  }
+  if(front)for(let i=0;i<4;i++){
+   let u=x+r(21)-10,len=5+r(20);
+   for(let t=0;t<len;t++){
+    R(u,5+t,2,2,deep);R(u,5+t,1,1,mid);
+    if(t%4===1){let f=t%8===1?1:-1;R(u+f-1,5+t,3,3,dark);R(u+f*2-1,5+t,3,2,mid);R(u+f*2,5+t,1,1,light)}
+    if(!r(3))u+=r(3)-1
+   }
+  }
+ }else if(b===1){
+  for(let i=0;i<7;i++){
+   let u=x-9+r(20),base=y+7+r(5),h=4+r(front?12:19);
+   for(let j=0;j<h;j++){
+    let v=u+Math.round((h-j)*(i%3-1)/4),w=Math.min(3,1+(j>>1));
+    R(v-w-1,base-h+j,w*2+2,1,deep);R(v-w,base-h+j,w*2,1,j<3?white:mid);
+    R(v-w,base-h+j,w,1,j<h*.55?light:dark);if(j<6)R(v,base-h+j,1,1,white)
+   }
+  }
+ }else if(b===2){
+  for(let j=0;j<3;j++){
+   let u=side?x+j*2:r(32);
+   for(let i=0;i<32;i++){
+    u+=r(3)-1;let v=side?i:Math.round(i/4);
+    let a=side?u:i,d=side?v:y+v+j;
+    R(a-1,d-1,3,3,dark);R(a,d,2,1,r(4)?mid:light)
+   }
+  }
+  for(let i=0;i<13;i++)R(x+r(18)-8,y+r(14)-6,2,1,r(2)?light:white)
+ }else{
+  for(let j of [-1,1]){
+   for(let i=0;i<6;i++){let u=x+i*j;R(u,y+i,1,12-2*i,dark);R(u,y+i,1,1,light);R(u,11+y-i,1,1,mid)}
+  }
+  R(x-1,y+3,3,6,light);R(x,y+4,1,3,white);
+  for(let i=0;i<10;i++)R(x+r(24)-12,y+r(13)-5,1,1,i%3?light:white)
+ }
+}
+function pave(c,p,b,v,edge,r){
+ let [dark,mid,light,white,,deep]=climate[b],F=floorTone[b];
+ const R=(x,y,w,h,i)=>box(c,x,y,w,h,F[i]||i);
+ R(0,0,32,32,1);
+ function slab(x,y,w,h){
+  let tone=r(3)===1?2:3,n=1+r(3);
+  R(x+1,y+1,w-2,h-2,tone);R(x+n,y,w-n-2,h-1,tone);R(x,y+n,w-1,h-n-1,tone);
+  R(x+2,y,w-4,1,4);R(x+1,y+1,1,h-5,4);R(x+3,y+1,3+r(4),1,'#ffffdc13');
+  R(x+w-2,y+2,1,h-4,2);R(x+2,y+h-2,w-4,1,2);
+  for(let i=0;i<w*h/80;i++){
+   let u=x+2+r(w-6),a=y+2+r(h-5);
+   R(u,a,1+r(4),1,'#12243529');R(u,a+1,1+r(3),1,'#fafbc41a')
+  }
+  if(!r(3)){
+   let u=x+w-r(6)-2;
+   for(let i=0;i<4+r(5);i++){R(u,y+i,2,1,1);R(u+1,y+i,1,1,4);u-=r(2)}
+  }
+ }
+ if(b===4||v<5)slab(0,0,32,32);
+ else if(b===1||v%3===0){slab(0,0,16,32);slab(16,0,16,32)}
+ else{slab(0,0,32,16);slab(0,16,16,16);slab(16,16,16,16)}
+ if(b===4){
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+   let x=i<2?j:31-j,y=i%2?31-j:j;
+   R(x,y,1,1,'#c39a5670');R(x,31-y,1,1,'#b3987655')
+  }
+  if(v%3===0){for(let i=0;i<8;i++)for(let m of [-1,1])for(let n of [-1,1])R(16+i*m,16+(7-i)*n,1,1,'#b7926066')}
+ }
+ for(let [mask,dx,dy,w,h] of [[8,0,0,32,10],[4,0,28,32,4],[1,26,0,6,32],[2,0,0,6,32]])if(edge&mask){
+  R(dx,dy,w,h,'#0c102940');R(dx+(mask===1?3:0),dy+(mask===4?2:0),w===32?32:3,h===32?32:Math.ceil(h/2),'#090b2080');
+  if(b===2||b===4){
+   let hor=w===32;
+   R(dx+(mask===1?5:0),dy+(mask===4?3:0),hor?32:1,hor?1:32,mid);
+   for(let i=0;i<5;i++)R(dx+r(w),dy+r(h),2,1,r(3)?mid:light)
+  }else for(let t=0;t<25;t++){
+   let x=dx+r(w),y=dy+r(h);
+   R(x-1,y,4,2,deep);R(x,y-1,3,2,dark);R(x,y-1,2,1,mid);
+   if(r(4)===0)R(x,y-2,1,2,light)
+  }
+ }
+ if((b===0||b===3)&&v%6===0){
+  for(let t=0;t<6;t++){
+   let x=v*1.2+r(12),y=(v*3)%16+4+r(12);R(x,y,4,2,'#16222f55');R(x+1,y-1,3,2,mid);R(x+3,y-2,2,1,light)
+  }
+ }
+ if(b===1&&v%2)for(let i=0;i<5;i++)R(r(30),r(32),1+r(8),1,'#69faff2a');
+ if(b===2&&v===7)for(let i=1,j=12;i<16;i++){j+=r(3)-1;R(i,j,1,3,dark);R(i,j+1,1,1,mid)}
+}
+
 const tileset=new Map();
 function tile(p){
  let b=s.biome,wall=!on(p),edge=card.reduce((n,d,i)=>n|(!on(p+d)?1<<i:0),0),v=noise(p,s.salt)%13,
@@ -1224,22 +1678,7 @@ function tile(p){
  let a=canvas(),c=ctx(a),C=colors[b],seed=v*1357+69,r=n=>noise(++seed,12)%n;
  let R=(x,y,w,h,i)=>box(c,x,y,w,h,C[i]),dot=(x,y,i)=>R(x,y,1,1,i);
  if(!wall){
-  R(0,0,32,32,6);
-  const slab=(x,y,w,h)=>{
-   let u=r(5)?8:7;R(x,y+1,w,h-2,u);R(x+1,y,w-2,h,u);
-   R(x+2,y,w-5,1,u+1);R(x+1,y+1,1,h-4,u+1);R(x+w-2,y+2,1,h-3,u-1);R(x+2,y+h-2,w-5,2,7);
-   for(let i=0;i<12;i++){let dx=x+2+r(w-5),dy=y+2+r(h-4);R(dx,dy,1+r(3),1,r(3)?u-1:u+1)}
-   if(!r(2))for(let i=0;i<5;i++){let k=Math.floor(i*.7);R(x+w-2-i,y+k,1,2,6);dot(x+w-2-i,y+k+2,9)}
-  };
-  if(v<4)slab(0,0,31,31);
-  else if(v<11){slab(0,0,31,15);slab(0,16,14,15);slab(15,16,16,15)}
-  else{slab(0,0,15,31);slab(16,0,15,31)}
-  if(edge&8){box(c,0,0,32,7,'#07132755');box(c,0,0,32,3,'#07132766')}
-  if(edge&1)box(c,28,0,4,32,'#08102244');if(edge&2)box(c,0,0,4,32,'#08102244');if(edge&4)box(c,0,30,32,2,'#08102266');
-  if(v%3!==1&&edge){
-   let i=edge&2?0:edge&1?29:12,j=edge&8?3:edge&4?30:12;
-   for(let t=0;t<28;t++){let x=i+r(12)-5,y=j+r(10)-5;R(x,y,2,2,11+r(2));dot(x,y,13)}
-  }
+  pave(c,p,b,v,edge,r)
  }else{
   const front=!(edge&4),left=!(edge&2),right=!(edge&1),high=front?12:31;
   R(0,0,32,32,0);
@@ -1267,16 +1706,7 @@ function tile(p){
    R(x,0,6,high,0);
    for(let j=0;j<high;j+=16){R(x+1,j,5,Math.min(15,high-j),3);R(x+2,j,2,Math.min(13,high-j),4);R(x+1,j,4,2,5)}
   }
-  if(v%6!==2||!front){
-   let cx=left?6:right?25:r(32),cy=front?6:13;
-   for(let i=0;i<36;i++){let x=cx+r(22)-10,y=cy+r(11)-7;
-    R(x-1,y+1,5,4,1);R(x,y,4,4,11);R(x-1,y,4,2,12);R(x,y-1,2,2,13);if(!r(3))dot(x,y-1,14)
-   }
-   if(front)for(let t=0;t<3;t++){
-    let x=cx-5+r(12),h=9+r(12);
-    for(let j=0;j<h;j++){R(x,8+j,2,2,1);if(j%3===0){R(x-1,8+j,3,2,12);dot(x-1,8+j,13)}x+=r(3)-1}
-   }
-  }
+  if(v%5!==2||!front)decorate(c,b,r,front,left?6:right?25:0)
  }
  tileset.set(key,a);return a
 }
@@ -1331,6 +1761,71 @@ function trapArt(c,x,y,k){
  let [col,shape]=plates[k];box(c,x-11,y-8,22,16,ink);box(c,x-9,y+8,18,1,col);
  shape.split('/').forEach((r,j)=>{for(let i=0;i<9;i++)if(r[i]==='1')box(c,x-9+i*2,y-7+j*2,2,2,col)})
 }
+// Set dressing is cached separately from the moving sprites.
+function inset(c,x,y,r,b){
+ let col=climate[b],sides=b===4?8:b===1?6:4;
+ c.save();c.globalAlpha=.45;
+ for(let i=0;i<168;i++){
+  let a=i*Math.PI/84;
+  for(let d of [r-3,r]){
+   box(c,x+Math.round(Math.cos(a)*d),y+Math.round(Math.sin(a)*d*.78),2,2,'#0e1a34');
+   box(c,x+Math.round(Math.cos(a)*d),y+Math.round(Math.sin(a)*d*.78)+1,2,1,col[2])
+  }
+  let u=(r-6)*(.65+.32*Math.cos(a*sides));
+  box(c,x+Math.cos(a)*u,y+Math.sin(a)*u*.78,2,1,col[2])
+ }
+ for(let i=0;i<8;i++){
+  let a=i*Math.PI/4,px=x+Math.cos(a)*(r-1),py=y+Math.sin(a)*.78*(r-1);
+  for(let j=-3;j<=3;j++)box(c,px-(3-Math.abs(j)),py+j,7-2*Math.abs(j),1,j<0?col[3]:col[1])
+ }
+ c.restore()
+}
+function trim(c,x,y,b,n){
+ let [dark,mid,light,white]=climate[b],R=(u,v,w,h,k)=>box(c,x+u,y+v,w,h,k);
+ if(b===1){stamp(c,'gem',x,y-3,32);return}
+ if(b===2||b===4){
+  R(-7,1,14,5,ink);R(-6,1,12,3,mid);R(-5,0,10,3,dark);R(-4,-12,8,13,ink);R(-3,-11,6,11,dark);
+  R(-3,-10,2,10,mid);R(-1,-7,2,2,white);R(-6,-14,12,4,ink);R(-5,-14,10,1,light);
+  stamp(c,b===2?'torch':'treasure',x,y-17,16);return
+ }
+ for(let i=0;i<3;i++)stamp(c,'fern',x-8+i*7,y+2+(i%2)*4,23,i===1);
+ for(let i=0;i<4;i++){
+  let px=noise(i,n)%15-7,py=noise(i,101+n)%12-8;
+  R(px,py,1,6,dark);R(px-1,py-1,3,4,mid);R(px-2,py,5,2,b===3?light:'#fa8c52');R(px,py,1,1,white)
+ }
+}
+function afterFloor(c){
+ const b=s.biome;
+ for(let zone of s.rooms){
+  let x=centerX+48+(zone.cx-X(s.p))*T,y=centerY+48+(zone.cy-Y(s.p))*T;
+  if(!s.lit[zone.c]||x<-40||x>cache.width+40||y<-40||y>cache.height+40)continue;
+  inset(c,x,y,zone.c===s.home?33:25,b)
+ }
+ // Slight pools of light break up the stone without obscuring the grid.
+ let r=Math.ceil(centerX/T)+1,h=Math.ceil(centerY/T)+1;
+ for(let dy=-h;dy<=h;dy++)for(let dx=-r;dx<=r;dx++){
+  let p=s.p+pos(dx,dy),zone=s.rooms[room(p)-1];
+  if(!zone||!s.lit[p]||feature(p)||item(p)||trap(p))continue;
+  let x=centerX+48+dx*T,y=centerY+48+dy*T,i=X(p)-zone.x,j=Y(p)-zone.y;
+  if((!i||i===zone.w-1)&&(!j||j===zone.h-1)&&!card.some(d=>on(p+d)&&!room(p+d)))trim(c,x+(i?8:-7),y+(j?8:-7),b,p)
+ }
+}
+function weather(t,w,h){
+ const b=s.biome,Q=climate[b];
+ for(let i=0;i<24;i++){
+  let j=noise(i,13),u=(t/(b===3?60:150))%(h+15);
+  let x=(noise(i,2)%w+12*Math.sin(t/1800+i)),y=(j%h+(b===3?u:-u)+h+15)%(h+15)-7;
+  if(Math.sin(t/510+i)<-.25)continue;
+  if(b===3){
+   x+=8*Math.sin(t/570+i);box(g,x,y,3,2,'#ffe0dac4');box(g,x-1,y+1,2,1,'#ff95b7ea')
+  }else{
+   if(b===1||b===4){box(g,x-2,y,5,1,Q[2]+'88');box(g,x,y-2,1,5,Q[2]+'88')}
+   if(i%4===1)glow(g,x,y,7,Q[4]+'56');
+   box(g,x,y,1+i%2,b===2?3:1+i%2,Q[3]+'d5')
+  }
+ }
+}
+
 function floorArt(){
  let c=ctx(cache);c.imageSmoothingEnabled=false;lamps=[];
  c.fillStyle=colors[s.biome][0];c.fillRect(0,0,cache.width,cache.height);
@@ -1339,68 +1834,139 @@ function floorArt(){
   let xx=X(s.p)+dx,yy=Y(s.p)+dy,p=pos(xx,yy),x=centerX+dx*T+48,y=centerY+dy*T+48;
   if(xx<0||xx>=W||yy<0||yy>=H||!s.seen[p]){
    let v=noise(xx+yy*59,s.salt);if(v%3===0||s.floor===1){
-    c.globalAlpha=.16;c.drawImage(tile(-100-(v%13)),x-16,y-16);c.globalAlpha=1
+    c.globalAlpha=.24;c.drawImage(tile(-100-(v%13)),x-16,y-16);c.globalAlpha=1
    }
    continue
   }
   c.drawImage(tile(p),x-16,y-16);
   if(on(p)){
-   const zone=s.rooms[room(p)-1];
-   if(zone) {
-    const xx=X(p)-zone.x,yy=Y(p)-zone.y,st=noise(p,100);
-    if(zone.c===p){
-     // Carved stone rosette on the central floor.
-     for(let i=0;i<88;i++){
-      let a=Math.PI*i/44,rad=29+(i%11===0?2:0);
-      box(c,x-1+Math.cos(a)*rad,y+Math.sin(a)*rad*.78,2,2,'#0b253950');
-      box(c,x-1+Math.cos(a)*(rad-3),y+Math.sin(a)*(rad-3)*.78,2,1,'#f6db892e')
-     }
-    }
-    const corner=(xx===0||xx===zone.w-1)&&(yy===0||yy===zone.h-1);
-    const border=yy===0&&!on(p-W)||yy===zone.h-1&&!on(p+W)||xx===0&&!on(p-1)||xx===zone.w-1&&!on(p+1);
-    if(border){
-     let ax=x+(xx===0?-10:xx===zone.w-1?10:0),ay=y+(yy===0?-11:yy===zone.h-1?12:0);
-     let paint=s.biome===1?'gem':s.biome===2?'torch':'fern';
-     if(corner||st%4===0)stamp(c,paint,ax,ay,corner?29:19,xx!==0);
-     if(corner&&s.biome===0){stamp(c,'fern',ax+7,ay+4,21,true);stamp(c,'fern',ax-10,ay+5,16);for(let i=0;i<5;i++)box(c,ax-8+noise(i,p)%16,ay+noise(i,10)%6,2,2,i%2?'#ffa259':'#fcdb7a')}
-    }
-   }
    let f=feature(p),tr=trap(p);
    if(tr?.shown)trapArt(c,x,y,tr.k)
-   if(!f&&!item(p)&&!tr&&(noise(p,s.salt)%7===0)&&!on(p-1)&&!on(p-W))stamp(c,s.biome===1?'gem':'fern',x-9,y-12);
+   
   }else{
    let lit=on(p+W)&&room(p+W),a=s.rooms[lit-1];
    if(lit&&(X(p)===a.x+1||X(p)===a.x+a.w-2)&&s.lit[p]){
-    stamp(c,'torch',x,y-1,30);lamps.push([x-48,y-52])
+    stamp(c,['torch','gem','torch','lamp','treasure'][s.biome],x,y-1,30);lamps.push([x-48,y-52])
    }else if(s.secret?.[0]===p){
     for(let j=0;j<12;j++)box(c,x-3+Math.floor(Math.sin(j*.55)*2),y-4+j,2,1,ink)
    }
   }
   if(!s.lit[p])box(c,x-16,y-16,32,32,'#07102680')
  }
- dirty=false
+ afterFloor(c);dirty=false
 }
 function textSprite(label,x,y,col='#fff'){
  g.font='bold 13px -apple-system, sans-serif';g.lineWidth=3;g.textAlign='center';g.lineJoin='round';g.strokeStyle=ink;g.strokeText(label,x,y);g.fillStyle=col;g.fillText(label,x,y)
 }
+const progress=(v,t)=>clamp((t-v.start)/(v.end-v.start),0,1);
+function paintEffect(v,t,A,B){
+ let k=progress(v,t),x=A(v.p),y=B(v.p)-3,type=v.type,src=A(v.from),sy=B(v.from)-3,
+ angle=Math.atan2(y-sy,x-src),wave=Math.sin(Math.PI*k),m=v.model;
+ if(x<-60||y<-60||x>field.width+60||y>field.height+60)return;
+ let pixel=(dx,dy,col,n=2,h=n)=>box(g,x+dx,y+dy,n,h,col);
+ function orbit(r,h,color,n=44,u=1){
+  for(let i=0;i<n;i++){let a=i*2*Math.PI/n;pixel(Math.cos(a)*r,Math.sin(a)*r*h,color,u)}
+ }
+ g.save();
+ if(!book.motion){}else if(type==='slash'||type==='gust'){
+  let a=angle-1.05+2.15*Math.min(1,k*1.35),long=dist(v.from,v.p)>1,ice=m==='crystalBlade',wind=m==='windBlade'||type==='gust';
+  let col=wind?'#60f7cd':ice?'#94dfff':'#ffcc69';
+  let len=Math.hypot(x-src,y-sy);
+  g.globalAlpha=Math.min(1,4*(1-k));
+  if(long){
+   for(let i=0;i<Math.floor(len*wave);i++){
+    let dx=src+Math.cos(angle)*i,dy=sy+Math.sin(angle)*i;
+    box(g,dx-1,dy-1,4,4,col);box(g,dx,dy,2,2,ivory)
+   }
+  }else{
+   for(let j=0;j<24;j++){
+    let d=a-j*.059;
+    if(d<angle-1.25)break;
+    let r=23+9*Math.cos(angle-d),width=Math.ceil((1-j/25)*5);
+    for(let i=0;i<width;i++)box(g,src+Math.cos(d)*(r+i),sy+Math.sin(d)*(r+i),2,2,i===width-1?'#ffffff':i>0?ivory:col)
+   }
+   if(type==='slash'&&m){
+    g.save();g.translate(Math.round(src+Math.cos(a)*21),Math.round(sy+Math.sin(a)*21));g.rotate(a+Math.PI/4);
+    stamp(g,handItem({id:m}),0,0,22);g.restore()
+   }
+  }
+ }else if(['beam','shot','returnShot'].includes(type)){
+  let beam=type==='beam',col=({poison:'#9bff50',sleep:'#ff9edf',slow:'#80befd',damage:'#ffee60',seal:'#e6a4ff',spitter:'#baff70',archer:'#ffae50'})[m]||'#7bfce2';
+  let n=Math.max(2,Math.floor(Math.hypot(x-src,y-sy))),u=Math.min(1,k*1.25);
+  const line=j=>[src+(x-src)*j,sy+(y-sy)*j-(m==='throw'?Math.sin(j*Math.PI)*12:0)];
+  for(let j=Math.max(0,Math.floor(n*u)-(beam?n:12));j<n*u;j++){
+   let [px,py]=line(j/n);if(m==='damage'){px+=Math.sin(j*.5)*2;py+=Math.cos(j*.4)*3}
+   box(g,px-1,py-1,3,3,col+'99');box(g,px,py,1,1,ivory)
+  }
+  let [px,py]=line(u);
+  glow(g,px,py,12,col+'c0');
+  if(!beam&&atlas[m]&&!['archer','spitter'].includes(m))stamp(g,m,px,py,13);
+  else{box(g,px-3,py-2,7,5,col);box(g,px-1,py-1,3,3,'#ffffff')}
+ }else if(type==='vanish'){
+  let flip=X(v.p)<X(s.p),size=['bell','king','moon'].includes(m)?46:38;
+  if(k<.36){g.globalAlpha=1-k*2;lightStamp(m,x,y-2,size,flip)}
+  g.globalAlpha=1-k;
+  for(let i=0;i<17;i++)pixel((noise(i,1)%19-9)*(1+k),9-(noise(i,4)%18)-k*(noise(i,5)%24),i%3?'#ffdd92':'#fc9472',i%3+1)
+ }else if(type==='fire'){
+  for(let i=0;i<7;i++){
+   let n=Math.round(wave*(11+noise(i,v.p)%17));
+   pixel(i*4-13,11-n,'#fb4931da',4,n);pixel(i*4-12,11-n*.65,'#ffac25',3,Math.round(n*.65));pixel(i*4-12,11-n*.3,'#fff2a6',2,Math.round(n*.3))
+  }
+ }else if(type==='hit'||type==='hurt'||type==='magic'){
+  if(k<.32){
+   let u=k/.32,c=type==='hurt'?'#ff5434':type==='magic'?'#86ffeb':'#ffdc68';
+   g.globalAlpha=1-u;
+   for(let i=0;i<8;i++)for(let j=0;j<6;j++){
+    let a=i*.785+.24,r=3+u*14+j;pixel(Math.cos(a)*r,Math.sin(a)*r,j<3?ivory:c,3-j%3)
+   }
+  }
+ }else if(type==='heal'){
+  g.globalAlpha=Math.min(1,(1-k)*4);
+  for(let i=0;i<5;i++){
+   let u=(k+i*.21)%1,dx=Math.sin(i*3.7+u*2)*13,dy=12-u*30;
+   pixel(dx-2,dy,'#7cffac',5,1);pixel(dx,dy-2,'#c0ffe6',1,5)
+  }
+ }else if(type==='block'||type==='avoid'){orbit(16+3*k,.94,'#a2f1ff',46,2)}
+ else if(type==='floor'){
+  g.globalAlpha=(1-k)*.72;box(g,0,0,field.width,field.height,ink)
+ }else if(type!=='lunge'&&type!=='crit'&&type!=='distract'){
+  let r=type==='aura'?48:type==='victory'?60:23,
+  col=({charge:'#ff8757',level:'#ffe675',victory:'#ffe675',trap:'#ff6141',aura:'#6afbe6',warp:'#ce9cff',equip:'#ffca6e',loot:'#ffe89f'})[type]||'#b1efff';
+  let u=type==='charge'?1-k:k;
+  g.globalAlpha=wave;
+  if(type==='equip'||type==='use')stamp(g,m,x,y-15-u*12,16);
+  if(type==='level'||type==='victory')for(let i=-2;i<=2;i++)pixel(i*6,10-51*wave,col+'99',2,Math.round(51*wave));
+  orbit(5+u*r,.66,col,54,2);
+  for(let i=0;i<10;i++){let a=i*.628+u,r0=u*r*.75;pixel(r0*Math.cos(a),r0*Math.sin(a)*.65-13*u,ivory,2,4)}
+ }
+ if(v.label){
+  g.globalAlpha=clamp(4*(1-k),0,1);
+  let bounce=book.motion?Math.round(13*k+Math.sin(Math.min(1,k*2)*Math.PI)*6):0;
+  textSprite(v.label,x+(type==='hurt'?8:0)+(v.lane%2?-7:0),Math.max(15,y-14-bounce-13*v.lane),type==='hurt'?'#ff917e':type==='heal'?'#79ffb3':type==='crit'?'#ffca4f':ivory)
+ }
+ g.restore()
+}
+
 function draw(t){
  if(document.hidden||!field.height)return;
  if(dirty)floorArt();
  flying=flying.filter(v=>v.end>t);
+ const active=flying.filter(v=>v.start<=t);
  const phase=book.motion?t:0,w=field.width,h=field.height;
  const shift=p=>{
   let a=flying.find(v=>v.p===p&&v.type==='walk');
   if(!a||!book.motion)return [0,0];
-  let k=clamp((a.end-t)/100,0,1);
+  if(dist(a.from,a.p)>5)return [0,0];
+  let k=1-progress(a,t);k=k*k*(3-2*k);
   return [Math.round((X(a.from)-X(p))*k*T),Math.round((Y(a.from)-Y(p))*k*T)]
  };
  const [ox,oy]=shift(s.p);
  camera.x=centerX-ox;camera.y=centerY-oy;
  const A=p=>camera.x+(X(p)-X(s.p))*T,B=p=>camera.y+(Y(p)-Y(s.p))*T;
- g.save();if(shake>t&&book.motion)g.translate(Math.round(Math.sin(t*.15)*2),0);
+ g.save();if(shake>t&&shake-t<106&&book.motion)g.translate(Math.round(Math.sin(t*.15)*2),0);
  g.drawImage(cache,-48-ox,-48-oy);
  for(let [x,y] of lamps){
-  glow(g,x-ox,y-oy,75+Math.round(Math.sin(phase/166)*4),'#fc8b2077');glow(g,x-ox,y-oy,20,'#ffcf59a0');
+  let light=['#ff9d3a','#49dfff','#ff5216','#fa87bd','#ffe381'][s.biome];glow(g,x-ox,y-oy,80+Math.round(Math.sin(phase/166)*4),light+'80');glow(g,x-ox,y-oy,23,light+'aa');
   box(g,x-ox+Math.round(Math.sin(phase/155)*3),y-oy-(phase/86%13),1,2,'#ffde84')
  }
  for(let f of s.features)if(s.seen[f.p]){g.globalAlpha=s.lit[f.p]?1:.53;scenery(g,f,A(f.p),B(f.p),phase);g.globalAlpha=1}
@@ -1431,7 +1997,7 @@ function draw(t){
  }
  for(let o of s.loot)if(s.seen[o.p]){
   let x=A(o.p),y=B(o.p);g.globalAlpha=s.lit[o.p]?1:.5;shadow(g,x,y+8,15);glow(g,x,y,16,'#ffdc6666');
-  stamp(g,kind(o),x,y-2,24);
+  stamp(g,o.id==='battleAxe'?'axe':o.id==='spear'?'pole':kind(o),x,y-2,24);
   if((phase+o.uid*347)%2100<380){box(g,x+8,y-13,1,5,ivory);box(g,x+6,y-11,5,1,ivory)}
   g.globalAlpha=1
  }
@@ -1443,46 +2009,52 @@ function draw(t){
   for(let i=0;i<=5;i++)box(g,5-i,-i,1,1+2*i,ink);
   for(let i=0;i<4;i++)box(g,4-i,-i,1,1+2*i,'#ffda65');g.restore()
  }
+ for(let v of flying)if(v.type==='vanish'&&v.start>t&&s.lit[v.p]){
+  let boss=['king','moon','bell'].includes(v.model);
+  shadow(g,A(v.p),B(v.p)+11,boss?28:18);
+  stamp(g,v.model,A(v.p),B(v.p)-(boss?10:5),boss?46:38,X(v.p)<X(s.p))
+ }
  for(let e of actors){
   let hero=e===s,[dx,dy]=shift(e.p),x=A(e.p)+dx,y=B(e.p)+dy;
-  let id=hero?'hero'+(s.face<-1?'up':s.face>1?'down':'side'):e.k;
-  let flyer=['bat','alarm','priest','archer'].includes(id);
-  let bob=book.motion?(flyer?Math.round(Math.sin(phase/170)*2)-3:(dx||dy)?-2:Math.floor(1.4*(.5+.5*Math.sin(phase/330+(e.uid||0))))):0;
-  if(hero&&(dx||dy)&&book.motion)id+=(s.turn&1);
-  if((id==='bat'||id==='alarm')&&Math.sin(phase/102+e.uid)>.1)id+='flap';
-  let size=e.boss?46:hero?40:flyer?36:38;
-  shadow(g,x,y+11,e.boss?28:hero?22:18);
-  if(hero){glow(g,x,y-1,25,'#ffe9ba22')}
+  let walk=dx||dy,flyer=flyers.includes(e.k);
+  let id=e.k,n=e.uid||0,flip=!hero&&X(e.p)<X(s.p);
+  let still=e.sleep||e.bind||!book.motion,size=e.boss?46:hero?39:flyer?37:38;
+  let bob=still?0:flyer?Math.round(Math.sin(phase/170)*2)-2:walk?-2:Math.round(.6*Math.sin(phase/360+n));
+  if(!hero&&!still){
+   if(walk||flyer)id+='step'+(flyer?+(Math.sin(phase/112+e.uid)>.05):s.local&1);
+   else if(['bud','leech','spitter','bell'].includes(id)&&Math.sin(phase/300+n)>-.35)id+='step'+(Math.floor(phase/510+n)&1)
+  }
+  shadow(g,x,y+11,e.boss?28:hero?21:18);
+  if(hero)glow(g,x,y-1,25,'#ffe9ba22');
   if(e.boss)glow(g,x,y-6,33,'#fe734155');
-  let l=flying.find(v=>v.type===(hero?'slash':'lunge')&&v.from===e.p);
-  if(l&&book.motion){let n=Math.sin(Math.PI*(l.end-t)/165)*6;x+=Math.sign(X(l.p)-X(e.p))*n;y+=Math.sign(Y(l.p)-Y(e.p))*n}
-  stamp(g,id,x,y-5+bob-(e.boss?5:0),size,hero&&[1,W+1,1-W].includes(s.face));
+  if(e.spell?.length)glow(g,x,y,24+Math.sin(phase/100)*4,'#ff693c88');
+  let l=active.find(v=>v.type===(hero?'slash':'lunge')&&v.from===e.p);
+  if(l){
+   let k=progress(l,t),r=k<.18?-k*10:k<.52?-2+(k-.18)*30:(1-k)*17;
+   x+=Math.round(Math.sign(X(l.p)-X(e.p))*r);y+=Math.round(Math.sign(Y(l.p)-Y(e.p))*r)
+  }
+  let impact=active.find(v=>v.p===e.p&&(hero?v.type==='hurt':['hit','magic'].includes(v.type))&&t-v.start<115);
+  if(impact&&book.motion){
+   let k=(t-impact.start)/115;
+   x+=Math.round(Math.sin(k*Math.PI*2)*3);y-=Math.round(Math.sin(k*Math.PI)*2)
+  }
+  if(hero)id=traveler(x,y+bob,walk,!!l,phase);
+  else stamp(g,id,x,y-5+bob-(e.boss?5:0),size,flip);
+  if(impact&&book.motion&&t-impact.start<64){
+   g.globalAlpha=.68;lightStamp(id,x,y-(hero?4:5)+bob-(e.boss?5:0),size,hero?[1,W+1,1-W].includes(s.face):flip);g.globalAlpha=1
+  }
   if(!hero){
-   if(e.hp<e.max||e.boss){
-    let w=e.boss?34:20;box(g,x-w/2-1,y+11,w+2,5,ink);box(g,x-w/2,y+12,Math.ceil(w*e.hp/e.max),3,'#ff8675')
+   let before=e.hp+flying.filter(v=>v.p===e.p&&v.start>t&&['hit','magic'].includes(v.type)).reduce((n,v)=>n+Number(v.label),0);
+   if(before<e.max||e.boss){
+    let w=e.boss?34:20;box(g,x-w/2-1,y+11,w+2,5,ink);box(g,x-w/2,y+12,Math.ceil(w*Math.min(1,before/e.max)),3,'#ff8675')
    }
    if(e.sleep&&e.sleep<20||e.spell.length||e.poison||e.slow||e.confused||e.bind||e.seal||e.stolen)textSprite(e.sleep?'z':e.spell.length?'!':e.confused?'乱':e.bind?'縛':e.seal?'封':e.poison?'毒':e.slow?'遅':'盗',x+9,y-13,'#fff6ac')
   }
  }
- for(let v of flying){
-  let k=(t-v.start)/(v.end-v.start),x=A(v.p),y=B(v.p),type=v.type;
-  if((!s.seen[v.p]||type==='walk')&&type!=='hurt')continue;
-  if(type==='beam'||type==='shot'){
-   let bx=A(v.from),by=B(v.from);g.fillStyle='#ffdf91';g.fillRect(bx+(x-bx)*k-2,by+(y-by)*k-2,5,5);
-   if(type==='beam'){g.strokeStyle=ivory;g.lineWidth=2;g.beginPath();g.moveTo(bx,by);g.lineTo(x,y);g.stroke()}
-  }
-  if(type==='slash')for(let n=0;n<18;n++)box(g,x-12+n,y+10-n,4,2,n%4?'#ffefbd':'white');
-  if(['magic','fire','level','dust','warp','aura','trap','loot'].includes(type)){
-   for(let i=0;i<12;i++){let a=i*Math.PI/6,r=k*(type==='aura'?50:22);box(g,x+r*Math.cos(a),y+r*Math.sin(a),2,3,type==='fire'?'#ff7555':i%2?'#ffdc73':'#b3f9d4')}
-  }
-  if(v.label){g.globalAlpha=clamp(3*(1-k),0,1);textSprite(v.label,x+(type==='hurt'?8:0),y-13-Math.round(k*16),type==='hurt'?'#ff8a75':type==='heal'?'#79ffb3':ivory);g.globalAlpha=1}
- }
+ for(let v of active)if(v.type!=='walk'&&(s.seen[v.p]||v.type==='hurt'))paintEffect(v,t,A,B);
  g.restore();
- let grad=g.createRadialGradient(centerX,centerY,Math.min(w,h)*.31,centerX,centerY,Math.hypot(w,h)*.51);grad.addColorStop(0,'#05091a00');grad.addColorStop(1,'#050918ba');box(g,0,0,w,h,grad);
- for(let i=0;i<17;i++){
-  let x=(noise(i,2)%w+8*Math.sin(phase/2300+i)),y=h-(noise(i,3)%h+phase/180)%(h+5);
-  if(Math.sin(phase/630+i)>.25)box(g,x,y,1+i%2,1+i%2,'#eff498a1')
- }
+ let grad=g.createRadialGradient(centerX,centerY,Math.min(w,h)*.18,centerX,centerY,Math.hypot(w,h)*.52);grad.addColorStop(0,'#05091a00');grad.addColorStop(.65,'#05091833');grad.addColorStop(1,'#050918c8');box(g,0,0,w,h,grad);
+ weather(phase,w,h)
 }
 function mapOn(c,scale=3){
  let scout=band('scout'),mini=scale===3,x0=W,y0=H,x1=0,y1=0;
@@ -1512,16 +2084,33 @@ function mapOn(c,scale=3){
  return {x0,y0,span}
 }
 function animate(t){
- if(t-frameTime>=(book.motion&&(flying.length||shake>t)?14:book.motion?80:300)||dirty){draw(t);frameTime=t}
+ if(!document.hidden&&!dialog&&((book.motion||flying.length)&&t-frameTime>=(book.motion&&(flying.length||shake>t)?14:book.motion?80:75)||dirty)){draw(t);frameTime=t}
  requestAnimationFrame(animate)
 }
+// Time is only visual. The next input can interrupt any pose, never a turn.
 function renderFX(){
- let t=performance.now();
+ let t=performance.now(),delay=0,respond=0;
+ if(effects.some(v=>v.type==='floor')||s.turn===0||!book.motion)flying=[];
+ else if(effects.length)flying=flying.filter(v=>v.label&&t-v.start<270).map(v=>({...v,end:Math.min(t+200,v.end)}));
+ const lengths={walk:104,slash:176,gust:170,lunge:156,shot:155,beam:145,returnShot:125,charge:310,fire:274,vanish:310,victory:560,block:175};
  for(let v of effects){
-  if(v.type==='hurt')shake=t+120;
-  if(book.motion||v.label)flying.push({...v,start:t,end:t+({walk:100,shot:170,beam:140,slash:165,lunge:165}[v.type]|| (v.label?580:320))})
+  if(!book.motion&&!v.label)continue;
+  let kind=v.type;
+  if(kind==='slash'||kind==='aura'||kind==='beam'||kind==='shot'&&v.from===s.p)delay=kind==='slash'?75:kind==='aura'?80:112;
+  let off=0;
+  if(['hit','magic','vanish','victory','crit'].includes(kind))off=delay;
+  if(kind==='lunge'||kind==='fire'||kind==='shot'&&v.from!==s.p){
+   off=delay+20;respond=off+(kind==='lunge'?68:kind==='fire'?58:105)
+  }
+  if(['hurt','block','avoid','returnShot'].includes(kind))off=respond;
+  if(kind==='walk'&&v.p!==s.p)off=delay;
+  if(kind==='level')off=delay+74;
+  if(kind==='heal'&&delay)off=delay+15;
+  if(!book.motion)off=0;
+  let lane=v.label?flying.filter(a=>a.p===v.p&&a.label).length%3:0;
+  flying.push({...v,start:t+off,end:t+off+(lengths[kind]||(v.label?530:320)),lane});
+  if(kind==='hurt')shake=t+off+105
  }
- if(effects.some(v=>v.type==='floor'))flying=[];
  playFX(effects.map(v=>v.type));effects=[];dirty=true;draw(t)
 }
 
@@ -1555,6 +2144,7 @@ function conflict(){
  show('別のタブで冒険が進みました',()=>para('保存を守るため、この画面の操作を止めました。最新の記録を読み込みます。')+action('読み直す',()=>location.reload(),'yes'),null,true)
 }
 function save(){
+ if(practice)return;
  if(blocked||unreadable)return;
  try{
   const {lit,...run}=s,next=JSON.stringify({run,book});
@@ -1580,6 +2170,7 @@ function load(){
  }
 }
 function checkStorage(){
+ if(practice)return;
  try{if(localStorage.getItem(storage)!==lastRaw)conflict()}catch{}
 }
 window.addEventListener('storage',checkStorage);
@@ -1610,10 +2201,13 @@ setInterval(()=>{
  let hz=110*2**(([0,3,-2,5,2][s.biome]+m[n])/12);
  if(n%4===0)note(hz/2,1.5,.042);if(n%8!==7)note(hz*2,.66,.017);if(n%8===2)note(hz*4,.9,.009,.12,'sine')
 },360);
-const groundText=()=>item(s.p)?'拾う':({exit:s.floor===s.end?'祭壇':'階段',home:'帰還',shop:'商店',forge:'合成',spring:'泉'})[feature(s.p)?.k]||'足元';
+const groundText=()=>practice&&!s.mobs.length?'次へ':item(s.p)?'拾う':({exit:s.floor===s.end?'祭壇':'階段',home:'帰還',shop:'商店',forge:'合成',spring:'泉'})[feature(s.p)?.k]||'足元';
 function hud(){
+ const boss=s.mobs.find(e=>e.boss&&seenMob(e));
+ $('guardian').hidden=!boss;
+ if(boss)btn('guardian',name(boss)+'　'+boss.hp+'<div><i style="width:'+Math.ceil(boss.hp*100/boss.max)+'%"></i></div>');
  $('game').classList.toggle('low',s.hp<=s.max*.25);$('game').classList.toggle('left',book.left);
- btn('floor','B'+s.floor+'F');btn('zone',themes[s.biome]);btn('lv',s.lv);
+ $('game').dataset.zone=s.biome;btn('floor',practice?'練習'+(course+1):'B'+s.floor+'F');btn('zone',themes[s.biome]);btn('lv',s.lv);
  btn('life',icon('heart')+s.hp+'<small> / '+s.max+'</small>');
  btn('sat',icon('food')+s.food+'<small>%</small>');
  for(let [id,n] of [['exp',s.xp/need()],['hp',s.hp/s.max],['food',s.food/100]])$(id).style.width=Math.min(100,100*n)+'%';
@@ -1627,7 +2221,7 @@ function hud(){
  btn('quick',quick?icon(kind(quick))+'<span>'+(kind(quick)==='staff'?'杖':'×')+'</span>'+(quick.left??quick.n):'＋登録');
  btn('skill','<span>'+icon('lamp')+'灯術</span><span id="charge">'+Array.from({length:6},(_,i)=>'<i class="'+(s.energy>i?'full':'')+'"></i>').join('')+'</span>');
  $('mini').hidden=!book.mini;if(book.mini)mapOn(ctx($('mini')));
- btn('hint',aiming?'方向を選ぶと、その場で向きを変えます':auto?'あと '+planned.length+' 歩　タップで停止':s.mobs.some(e=>e.spell.includes(s.p))?'予告範囲内　赤い床から離れよう':s.mobs.some(imminent)?'射線内　次の一手で狙われる':'')
+ btn('hint',practice&&!s.mobs.length?'練習クリア　「次へ」で場面を変更':aiming?'方向を選ぶと、その場で向きを変えます':auto?'あと '+planned.length+' 歩　タップで停止':s.mobs.some(e=>e.spell.includes(s.p))?'予告範囲内　赤い床から離れよう':s.mobs.some(imminent)?'射線内　次の一手で狙われる':'')
 }
 function refresh(){hud();renderFX();save();if(blocked)return;if(s.over)result();else if(s.pending==='gift')offers()}
 function corridorChoice(){return !room(s.p)&&card.filter(d=>on(s.p+d)).length>2}
@@ -1640,8 +2234,9 @@ function run(fn){
 function setup(){
  const arrows=dirs.map((d,i)=>'<button aria-label="'+keys[i]+'" data-d="'+d+'"><i style="transform:rotate('+[-45,0,45,-90,90,-135,180,135][i]+'deg)"></i></button>');
  arrows.splice(4,0,'<button id="wait" aria-label="足踏み" data-d="0">'+icon('boot')+'足踏み</button>');
+ if(practice)$('menu').setAttribute('aria-label','戦闘練習を選ぶ');
  btn('pad',arrows.join(''));btn('map',icon('map'));btn('atk',icon('weapon')+'攻撃');btn('bag',icon('bag')+'道具');
- load();resize();refresh();new ResizeObserver(resize).observe(stage);requestAnimationFrame(animate)
+ if(practice)spar(clamp(parseInt(practice,10)||1,1,5)-1,true);else load();resize();refresh();new ResizeObserver(resize).observe(stage);requestAnimationFrame(animate)
 }
 // Dialog actions are local to the current sheet. Opening a sheet freezes movement.
 let commands=[],padTouch=false;
@@ -1662,6 +2257,7 @@ function summary(){
  return '<div class="hero">'+icon('herodown')+'<div><b>Lv '+s.lv+'　攻 '+atk()+'　守 '+def()+'</b><small>経験値 '+s.xp+' / '+need()+'　所持金 '+s.gold+' G<br>地下'+s.floor+' / '+s.end+'階　'+s.turn+'手　討伐 '+s.kills+'体</small></div></div>'
 }
 function menu(){
+ if(practice)return drillMenu();
  show('未知の迷宮',()=>summary()+sub(modes[s.mode][0]+(s.layout?' ・ '+s.layout:''))+
  para(s.boss&&bossAlive()?'守り手を倒し、階段の封印を解こう。':modes[s.mode][2])+
  '<div class="split">'+[action('持ち物 '+s.bag.length+'/'+CAP,()=>inventory()),action('全体地図',mapDialog),action('冒険の記録',historyDialog),action('図鑑',()=>catalog()),action('遊び方',help),action('設定',settings),action('戦績',records),action('冒険を選ぶ',()=>adventures(menu))].join('')+'</div>'+
@@ -1684,7 +2280,7 @@ function records(back=menu){
 }
 function settings(){
  show('設定',()=>['効果音','音楽','ミニマップ','左利き配置','動きの演出'].map((n,i)=>{
-  let k=['sound','music','mini','left','motion'][i];return choice(null,n,'',()=>{book[k]=!book[k];unlock();if(k==='sound'&&book.sound)note(660);save();hud();settings()},book[k]?'オン':'オフ')
+  let k=['sound','music','mini','left','motion'][i];return choice(null,n,'',()=>{book[k]=!book[k];if(k==='motion'){flying=[];shake=0;dirty=true;draw(performance.now())}unlock();if(k==='sound'&&book.sound)note(660);save();hud();settings()},book[k]?'オン':'オフ')
  }).join('')+sub('長押しの速さ')+pair(...[215,145,98].map((n,i)=>action(['ゆっくり','標準','速い'][i],()=>{book.speed=n;save();settings()},book.speed===n?'yes':'')))+para('歩行は0.5秒長押しで連続移動。設定はこの端末に保存。'),menu)
 }
 function historyDialog(){
@@ -1692,7 +2288,7 @@ function historyDialog(){
 }
 function help(){
  show('遊び方',()=>sub('灯を探す旅')+para('各階の階段に乗り「階段」を押す。守り手のいる階では倒してから先へ。最後の祭壇で灯を取り戻せば踏破。')+
- sub('一歩ずつ進む')+para('8方向で移動。敵にぶつかるか「攻撃」で隣の敵を狙う。壁への移動、地図、メニュー、向きの変更では時間が進まない。「足踏み」で敵を引き寄せられる。')+
+ sub('一歩ずつ進む')+para('8方向で移動。敵にぶつかるか「攻撃」で隣の敵を狙う。壁への移動、地図、メニュー、向きの変更では時間が進まない。「足踏み」は身構えて待つ。その手の最初の通常攻撃・射撃を4割軽減（端数切り上げ）。赤い予告技は防げない。')+
  sub('狙いをつける')+para('「向き」を押してから方向キーか画面上の敵をタップ。次の攻撃は指定した方向だけを狙う。右下の登録ボタンから正面の敵にすぐ投げ物や杖を使える。最初は投げ石。持ち物から登録する品を変えられる。斜めの壁の角は越せない。敵がいない時に攻撃すると正面の罠を探し、もう一度で壊す。')+
  sub('長押しと地図')+para('長押しで直進。見えている床をタップすると探索済みの経路を自動で歩く。もう一度触れると停止。地図では行き先を選び、経路と歩数を確認して「歩く」。敵を新しく発見すると止まる。')+
  sub('敵の動きを読む')+para('全体地図の下に見える敵の状態を表示。敵は視界から外れると最後に見た場所を捜す。橙の点線は敵の射線。仲間が遮ると横に動く。残像が見えた敵だけが惑わされる。')+
@@ -1704,7 +2300,7 @@ function help(){
 function catalog(tab='mobs',cat='weapon'){
  show('旅の図鑑',()=>pair(action('魔物 '+book.seen.length+'/'+Object.keys(beasts).length,()=>catalog('mobs'),tab==='mobs'?'yes':''),action('道具 '+book.codex.length+'/'+Object.keys(itemDefs).length,()=>catalog('items'),tab==='items'?'yes':''))+
  (tab==='mobs'?Object.entries(beasts).map(([k,b])=>book.seen.includes(k)?'<div class="row">'+icon(k)+'<span>'+b[0]+'<small>'+b[4]+'</small></span></div>':'<div class="row"><small>未遭遇</small></div>').join(''):
- '<div class="split">'+Object.entries(categories).map(([k,n])=>action(n,()=>catalog(tab,k),cat===k?'yes':'')).join('')+'</div>'+group(cat).map(id=>'<div class="row">'+icon(cat)+'<span class="'+(book.codex.includes(id)?'gold':'')+'">'+itemDefs[id].name+'<small>'+itemDefs[id].desc+'</small></span></div>').join('')),menu)
+ '<div class="split">'+Object.entries(categories).map(([k,n])=>action(n,()=>catalog(tab,k),cat===k?'yes':'')).join('')+'</div>'+group(cat).map(id=>'<div class="row">'+icon(cat)+'<span class="'+(book.codex.includes(id)?'gold':'')+'">'+itemDefs[id].name+'<small>'+itemDefs[id].desc+(['stone','ironStone','heavyRock','silverNeedle'].includes(id)?' 6レベルごとに威力＋1（最大＋6）。':'')+'</small></span></div>').join('')),menu)
 }
 function mapDialog(){
  let goal=null,parts=[],travel;
@@ -1715,7 +2311,7 @@ function mapDialog(){
  action('歩く',()=>{if(goal!==null&&parts.length)walkTo(goal)},'yes',true)+'</div>'+
  (places.length?'<div class="places">'+places.map(f=>action(destName(f.p),()=>select(f.p))).join('')+'</div>':'')+
  '<div class="legend"><b style="color:#67ffff">◆ 自分</b><b class="red">● 敵</b><b class="gold">■ 道具</b><b>▤ 階段</b><b class="mint">■ 帰還口</b><b style="color:#dc7dfe">■ 罠</b><b style="color:#ffa74e">■ 商人・炉</b><b style="color:#5fcdff">■ 泉</b></div>'+
- nearest().map(e=>choice(e.k,name(e)+'　HP '+e.hp+'/'+e.max,intent(e)+'<br>'+beasts[e.k][4],()=>faceDir(dir(s.p,e.p)),'向く')).join(''));
+ nearest().map(e=>choice(e.k,name(e)+'　HP '+e.hp+'/'+e.max,intent(e)+'<br>'+forecast(e)+'<br>'+beasts[e.k][4],()=>faceDir(dir(s.p,e.p)),'向く')).join(''));
  const m=$('fullmap'),c=ctx(m),scale=12,{x0,y0,span}=mapOn(c,scale);
  travel=$('journey').querySelector('button');
  function select(p){
@@ -1748,7 +2344,14 @@ function mapDialog(){
   if(col>=0&&col<W&&row>=0&&row<H)select(pos(col,row))
  }
 }
-const info=o=>unknown(o)?'正体不明。使うか識別すると、同じ名の品も判明する。':itemDefs[o.id].desc;
+function info(o){
+ if(unknown(o))return '正体不明。使うか識別すると、同じ名の品も判明する。';
+ let extra='';
+ if(['potion','herb'].includes(o.id))extra='今回の回復量 '+Math.min(s.max-s.hp,restore(o.id));
+ if(o.id==='lightningStaff'||o.id==='blastJar')extra='現在の威力 '+(o.id==='blastJar'?blastLocal():bolt());
+ if(kind(o)==='throw'&&throwBoost(o))extra='投げた時の追加ダメージ ＋'+throwBoost(o);
+ return itemDefs[o.id].desc+(extra?'　'+extra:'')
+}
 function rowItem(o,f,tag='',dis=false){
  return choice(kind(o),(o.pin?'<b class="gold">★ </b>':'')+(worn(o)?'<b class="mint">装 </b>':'')+label(o),unknown(o)?'未識別':gearHint(o)||categories[kind(o)]+(o.plus?'　強化 ＋'+o.plus:''),f,tag,dis)
 }
@@ -1809,7 +2412,7 @@ function detail(o){
 }
 function skills(){
  show('灯術　'+s.energy+' / 6',()=>para('一度に灯を'+pot()+'個使う。魔物を倒すと1個戻る。')+
- choice('lamp','灯環の波','隣接する敵すべてに '+(atk()+3)+' ダメージ。さらに一手動きを止める。',()=>run(()=>lamp('burst')),'発動',s.energy<pot()||!s.mobs.some(e=>near(s.p,e.p)))+
+ choice('lamp','灯環の波','隣接する敵すべてに '+(atk()+3)+' ダメージ。さらに一手止める。守り手はその後2手、波の足止めに耐える。',()=>run(()=>lamp('burst')),'発動',s.energy<pot()||!s.mobs.some(e=>near(s.p,e.p)))+
  choice('herodown','残像','今いる場所に4手の間、魔物を引きつける幻を残す。',()=>run(()=>lamp('decoy')),'発動',s.energy<pot())+
  (s.gifts.length?sub('旅の加護')+s.gifts.map(k=>para(gifts[k].join('　'))).join(''):''))
 }
@@ -1823,6 +2426,7 @@ function shop(sell=false){
  }).join(''))
 }
 function groundDialog(){
+ if(practice&&!s.mobs.length)return spar((course+1)%5);
  let o=item(s.p),a=feature(s.p);
  if(o){
   if(!fits(o))return show('足元と交換',()=>para(label(o)+'と交換する品を選ぶ。')+s.bag.map(i=>rowItem(i,()=>run(()=>swapGround(i)),'',worn(i)||i.pin)).join(''));
@@ -1839,6 +2443,7 @@ function groundDialog(){
  show('足元',()=>para('足元には何もない。')+pair(action('周りを調べる',()=>run(()=>{let n=0;for(let t of s.traps)if(near(t.p,s.p)){t.shown=true;n++}say(n?'罠が見つかった！':'罠は見当たらない。');tick()})),action('持ち物',inventory)))
 }
 function result(){
+ if(practice)return drillMenu();
  let win=s.over==='clear',dead=s.over==='death';
  show(win?'踏破　灯が戻った':dead?'力尽きた…':'無事に帰還した',()=>'<div class="hero">'+icon(win?'lamp':dead?'herodown':'chest')+'<div><b>'+modes[s.mode][0]+'　B'+s.floor+'F</b><small>'+s.cause+'</small></div></div>'+
  (win?para('暗かった街の窓に、一つ、また一つと灯がともる。旅人を迎えたのは、焼きたてのパンの香りだった。'):dead?para('最後の記録　'+s.log.slice(-2).map(a=>a[0]).join(' ')):para(s.mode==='trail'?'預かり金 '+book.bank+' G。次の旅で受け取れる。':'挑戦の記録を残した。'))+
@@ -1880,7 +2485,7 @@ function direction(d,repeat=false){
    pair(action('戻る',close),action('壊す',()=>run(()=>{s.face=d;s.locked=true;attack()}),'yes'),action('踏む',()=>run(()=>move(d)),'danger')));
   return
  }
- run(()=>d?move(d):tick())
+ run(()=>d?move(d):brace())
 }
 function listen(){
  let active=null,cancelTap=false;const secondary=new Set();
@@ -1933,7 +2538,7 @@ function listen(){
   let p=s.p+pos(dx,dy);
   if(Math.max(Math.abs(dx),Math.abs(dy))===1){direction(p-s.p);return}
   let a=enemy(p);
-  if(a&&seenMob(a)){show(name(a),()=>'<div class="hero">'+icon(a.k)+'<div>HP '+a.hp+' / '+a.max+'　攻 '+a.atk+'<small class="gold">'+intent(a)+'</small><small>'+beasts[a.k][4]+'</small></div></div>'+action('この敵を向く',()=>faceDir(dir(s.p,a.p)),'yes'));return}
+  if(a&&seenMob(a)){show(name(a),()=>'<div class="hero">'+icon(a.k)+'<div>HP '+a.hp+' / '+a.max+'　攻 '+a.atk+'<small class="gold">'+intent(a)+'</small><small>'+forecast(a)+'</small><small>'+beasts[a.k][4]+'</small></div></div>'+action('この敵を向く',()=>faceDir(dir(s.p,a.p)),'yes'));return}
   if(s.seen[p]&&on(p))walkTo(p)
  });
  document.addEventListener('keydown',e=>{
@@ -1958,6 +2563,42 @@ function smith(back,shopMode=true){
   let desc=label(b)+' → '+label({...b,plus:n,seal})+(seal?'　'+seals[seal][1]:'');
   return choice(kind(o),'素材　'+label(o),desc,()=>confirmAction('素材を消費する',desc+'。'+label(o)+'は失われます。'+(b.seal&&seal!==b.seal?'今の継承効果は上書きされます。':''),'合成する',()=>{bindGear(b,o);close();refresh()},again),null,n===b.plus&&seal===b.seal)
  }).join('')),shopMode?back:null)
+}
+
+// A standalone, non-persistent sparring room. Never read or write the main save here.
+const practice=new URLSearchParams(location.search).get('practice');
+let course=0;
+const drills=[
+ ['足踏みと反撃','まず足踏みで身構え、敵の一撃を受けよう。','ironSword','bronzeShield','knockStaff',[['rat',1],['bud',-2-W],['bat',2+2*W]]],
+ ['射線と反射','右の敵に注目。鏡の盾で羽を返せる。','spear','mirrorShield','lightningStaff',[['archer',4],['thief',-3+2*W],['hungry',-3-W]]],
+ ['押し出し','右下の登録杖で、敵を針床に押し込もう。','battleAxe','spikedShield','knockStaff',[['tank',2],['spitter',-3-W],['leech',W*2-2]]],
+ ['予告と回避','一歩動いて、守り手の赤い予告を避けよう。','katana','dragonShield','sealStaff',[['moon',2],['alarm',-3-2*W]]],
+ ['最後の灯','回復役と王を相手に、灯術を使い分けよう。','windBlade','windShield','sleepStaff',[['king',2],['priest',4-W]]]
+];
+function spar(index,start=false){
+ close();stop();aiming=false;flying=[];shake=0;
+ course=index;let [title,guide,w,sh,staff,foes]=drills[index];
+ newRun('trail',797);
+ let r=s.rooms[0],p=s.p;
+ s.tiles.fill(0);s.zones.fill(0);s.seen.fill(0);
+ for(let q of r.spots)s.zones[q]=s.tiles[q]=1;
+ s.rooms=[r];s.traps=index===2?[{p:p+4,shown:true,k:'spike'}]:[];
+ Object.assign(s,{floor:[1,4,7,10,15][index],biome:index,scale:[1,4,8,11,16][index],salt:797+index,lv:[1,6,12,19,27][index],mobs:[],bag:[],loot:[],features:[],log:[],secret:null,exit:-1,energy:6,face:1});
+ s.hp=s.max=24+3*(s.lv-1);
+ for(let id of [w,sh,staff,'potion','stone','quickHerb','healJar']){
+  let o=make(id,id==='stone'?5:1);add(o);identify(o);
+  if(gear(o)){s[kind(o)]=o.uid;if(index>1)o.plus=index-1}
+  if(id===staff){s.ready=id;s.readyUid=o.uid}
+ }
+ for(let [k,d] of foes)spawn(p+d,k,['king','moon','bell'].includes(k));
+ say('練習 '+(index+1)+' / 5　'+title+'　・　右上で変更','gold');say(guide);
+ reveal();effects=[];if(!start)refresh()
+}
+function drillMenu(){
+ show(s.over?'もう一度試そう':!s.mobs.length?'練習クリア　'+s.turn+'手':'戦闘練習',()=>
+ para('本編の記録は変わりません。選ぶとその場面をやり直せます。')+
+ drills.map(([title,guide,w,sh,staff,foes],i)=>choice(foes[0][0],(i+1)+'　'+themes[i],title,()=>spar(i),i===course?'再挑戦':'開始')).join('')+
+ pair(s.over?'':action('設定',settings),action('本編へ',()=>location.assign(location.pathname),'yes')),null,!!s.over)
 }
 
 setup();listen();
