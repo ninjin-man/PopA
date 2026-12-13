@@ -171,3 +171,58 @@ for(let mode of (process.env.MODE||'trail,deep,abyss,daily').split(',')){
  assert(!stats.stuck,'Automated run stalled');console.log(mode,stats,'avg floor',result.reduce((a,o)=>a+o.f,0)/result.length,'avg turns',result.reduce((a,o)=>a+o.t,0)/result.length)
 }
 `);
+
+check('movement and turn boundaries', `
+function roomStart(){
+ newRun('trail',813);
+ s.mobs=[];s.traps=[];s.features=[];s.loot=[];s.bag=[];effects=[];reveal();return s.p
+}
+for(const d of dirs){
+ const p=roomStart();
+ move(d);assert.equal(s.p,p+d);assert.equal(s.turn,1);
+ move(-d);assert.equal(s.p,p);assert.equal(s.turn,2);
+ s.tiles[p+d]=0;move(d);assert.equal(s.p,p);assert.equal(s.turn,2);
+ assert.deepEqual(trace(p,d),[]);
+ if(diag(d)){
+  for(const side of [Math.sign(d)*W,d-Math.sign(d)*W]){
+   roomStart();s.tiles[p+side]=0;move(d);
+   assert.equal(s.turn,0);assert.equal(s.p,p);assert.equal(trace(p,d).length,0)
+  }
+ }
+}
+let p=roomStart();for(const d of [0,W*2,2,undefined])move(d);
+assert.equal(s.p,p);assert.equal(s.turn,0);
+let foe=spawn(p+1,'tank');foe.sleep=9;
+s.traps.push({p:p-1,k:'spike',shown:false});
+for(let i=0;i<2;i++){s.locked=true;s.face=-1;attack();assert.equal(foe.hp,foe.max);assert.equal(s.turn,i+1)}
+assert.equal(s.traps.length,0);assert.equal(foe.sleep,7);attack();assert(foe.hp<foe.max);
+p=roomStart();s.face=1;let o=make('sleepStaff');add(o);let uses=o.left;
+cast(o);assert.equal(s.turn,0);assert.equal(o.left,uses);
+foe=spawn(p+2,'rat');cast(o);assert.equal(s.turn,1);assert.equal(o.left,uses-1);assert.equal(foe.sleep,3);
+p=roomStart();s.quick=3;foe=spawn(p+1,'rat');foe.sleep=9;tick();tick();tick();assert.equal(foe.sleep,8);
+p=roomStart();s.pending='gift';tick();assert.equal(s.turn,0);s.pending='';
+s.traps=[{p:p+1,k:'pit',shown:false}];move(1);assert.equal(s.turn,1);assert.equal(s.floor,2);assert.equal(s.local,0);
+p=roomStart();foe=spawn(p+1,'warden');s.zones[p]=0;foe.spell=[p];act(foe);assert.equal(s.hp,s.max);
+p=roomStart();s.face=1;foe=spawn(p+2,'flare');foe.spell=[p];o=make('swapStaff');add(o);cast(o);
+assert.equal(s.hp,s.max);assert.equal(s.p,p+2);assert.equal(s.turn,1);
+p=roomStart();s.food=0;s.hp=1;foe=spawn(p+1,'rat');foe.sleep=2;tick();tick();assert.equal(s.turn,1);assert.equal(foe.sleep,2);assert.equal(s.over,'death');
+console.log('Eight directions, explicit facing, turns and interrupted spells OK')
+`);
+
+check('travel', `
+newRun('trail',371);s.loot=[];s.features=[];s.traps=[];s.mobs=[];
+let p=s.p,to=p+4;
+assert.equal(route(p,to,true).length,4);assert.equal(route(p,p,true).length,0);
+s.seen[to]=0;assert.equal(route(p,to,true).length,0);s.seen[to]=1;
+const avoid=()=>{let path=route(p,to,true);assert.equal(path.length,4);assert(!path.includes(p+2));assert.equal(path.at(-1),to)};
+s.traps=[{p:p+2,k:'spike',shown:true}];avoid();assert.equal(route(p,p+2,true).length,0);
+s.traps=[];s.loot=[{p:p+2,...make('rice')}];avoid();assert.equal(route(p,p+2,true).length,2);
+s.loot=[];s.features=[{k:'home',p:p+2}];avoid();s.features=[];
+let e=spawn(p+2,'rat');avoid();assert.equal(route(p,e.p,true).length,0);
+s.mobs=[];let caster=spawn(p-W*2,'flare');caster.spell=[p+2];avoid();
+s.mobs=[];s.seen.fill(0);for(let i=0;i<=4;i++)s.seen[p+i]=1;
+s.traps=[{p:p+2,k:'spike',shown:true}];assert.equal(route(p,to,true).length,0);
+s.traps[0].shown=false;assert.equal(route(p,to,true).length,4);
+assert.equal(s.turn,0);assert.equal(s.p,p);
+console.log('Known paths, hidden hazards and protected destinations OK')
+`);
