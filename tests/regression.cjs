@@ -226,3 +226,57 @@ s.traps[0].shown=false;assert.equal(route(p,to,true).length,4);
 assert.equal(s.turn,0);assert.equal(s.p,p);
 console.log('Known paths, hidden hazards and protected destinations OK')
 `);
+
+check('Tactics, effects and equipment', `
+function arena(){
+ newRun('trail',183);s.mobs=[];s.bag=[];s.traps=[];s.features=[];s.loot=[];s.face=1;effects=[];return s.p
+}
+function get(id){let o=make(id);add(o);return o}
+for(const k of ['archer','spitter']){
+ let p=arena(),e=spawn(p+3,k),a=spawn(p+2,'rat');
+ act(e);assert.equal(s.hp,24);assert.notEqual(e.p,p+3);assert.equal(a.hp,a.max);
+ for(let i=0;i<4&&s.hp===24;i++)act(e);
+ assert(s.hp<24,'find a clear shot');let hp=s.hp;act(e);assert.equal(s.hp,hp)
+}
+let p=arena(),e=spawn(p+3,'rat');
+act(e);assert.equal(e.goal,p);assert.equal(e.p,p+2);
+s.p=s.exit;let unseen=s.p;act(e);assert.equal(e.goal,p);assert.notEqual(e.goal,unseen);
+for(let i=0;i<10;i++)act(e);assert.equal(e.alert,0);
+p=arena();e=spawn(p+1,'rat');s.decoy={p:s.exit,turns:4};act(e);assert(s.hp<24);
+let hp=s.hp;s.decoy.p=p;act(e);assert.equal(s.hp,hp);
+p=arena();e=spawn(p+4,'priest');let x=spawn(p+1,'tank'),y=spawn(p+2,'bat');x.hp=12;y.hp=1;
+act(e);assert.equal(y.hp,y.max);assert.equal(x.hp,12);assert(e.cd);
+p=arena();e=spawn(p+2,'alarm');act(e);act(e);assert.equal(s.mobs.length,2);
+p=arena();e=spawn(p+1,'tank');tick();assert.equal(s.hp,24);tick();assert(s.hp<24);
+p=arena();e=spawn(p+2,'flare');act(e);assert(e.spell.includes(p));cast(get('sealStaff'));
+assert(!e.spell.length&&e.seal===5&&s.hp===24&&e.p===p+1);tick();assert(s.hp<24);
+p=arena();e=spawn(p+2,'rat');toss(get('bindingBall'));assert.equal(e.p,p+2);assert.equal(e.bind,2);
+tick();tick();assert.equal(e.p,p+2);tick();assert.equal(e.p,p+1);
+p=arena();e=spawn(p+1,'thief');let i=get('sword');i.pin=true;act(e);assert(!e.stolen);
+s.features=[{k:'shop',p}];trade(i,false);drop(i);toss(i);assert(s.bag.includes(i));assert(!targets(get('changeJar')).includes(i));
+let base=get('katana');s.weapon=base.uid;bindGear(base,i);assert.equal(s.smelts,1);
+i.pin=false;i.seal='spear';bindGear(base,i);assert.equal(base.seal,'spear');assert.equal(s.smelts,0);
+for(let k of Object.keys(marks)){
+ p=arena();e=spawn(p+1,'tank');s.traps=[{p:p+2,k,shown:false}];cast(get('knockStaff'));
+ assert.equal(s.traps.length,0);assert.equal(s.turn,1);
+ if(k==='spike')assert.equal(e.hp,e.max-9);
+ if(k==='snare')assert.equal(e.slow,5);
+ if(k==='pit')assert.equal(e.sleep,3);
+ if(k==='warp')assert(dist(e.p,p)>3)
+}
+for(let k of ['king','moon','bell']){
+ p=arena();e=spawn(p+3,k,true);act(e);assert(e.spell.includes(p));assert.equal(s.hp,24);
+ act(e);assert(!e.spell.length&&s.hp<24);
+ e.hp=2;act(e);assert(e.called);let count=s.mobs.length;act(e);assert.equal(count,s.mobs.length)
+}
+for(let k of Object.keys(beasts)){
+ p=arena();e=spawn(p+3,k,['king','moon','bell'].includes(k));reveal();
+ assert(intent(e));let last=e.p;act(e);assert(dist(e.p,last)<=1);assert(on(e.p)&&s.p!==e.p);
+ let saved=JSON.stringify(s);effects=[];tick();let expected=JSON.stringify(s);
+ s=JSON.parse(saved);tick();assert.equal(JSON.stringify(s),expected,k+' deterministic resume')
+}
+let layouts=new Set();
+for(let j=1;j<100;j++){newRun('deep',j);s.floor=6;floor();layouts.add(s.layout)}
+assert.equal(layouts.size,4);
+console.log('All '+Object.keys(beasts).length+' enemy types, sight, lures, cooldowns, traps, gear protection, layouts and resume OK')
+`);
