@@ -152,6 +152,12 @@ header{background:radial-gradient(ellipse at 10% 0%,var(--hue),transparent 76%),
 #guardian i{display:block;background:linear-gradient(#ffd582 20%,#ff754d 30% 80%,#d53232 80%);height:100%;transition:width .17s}
 @media(max-height:480px){#guardian{font-size:11px;top:3px;padding:1px 5px 3px}}
 @media(prefers-reduced-motion:reduce){.bar b,#guardian i{transition:none}}
+#veil{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#pad,#actions,#pad *,#actions *{touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#content input{width:100%;font-size:17px;padding:11px;border:1px solid #728995;border-radius:6px;background:#101824;color:var(--paper);user-select:text;-webkit-user-select:text}
+#village{width:100%;border-radius:5px;background:#17243d}
+.dock{position:sticky;top:-12px;background:#192b3e;padding:8px 0;z-index:1}
+.hub img{width:24px}.hub .button{justify-content:flex-start;gap:8px}
 </style>
 </head>
 <body>
@@ -294,7 +300,8 @@ const W=51,H=49,N=W*H,dirs=[-W-1,-W,-W+1,-1,1,W-1,W,W+1],card=[1,-1,W,-W],
  aligned=(a,b)=>X(a)===X(b)||Y(a)===Y(b)||Math.abs(X(a)-X(b))===Math.abs(Y(a)-Y(b)),
  clamp=(v,a,b)=>Math.max(a,Math.min(v,b)),CAP=20;
 const modes={
- trail:['灯環の迷宮',15,'五つの領域を越え、最深部の灯を取り戻す。帰還時に装備を一点、次の旅に継げる。'],
+ trail:['灯環の迷宮',15,'五つの領域を越え、最深部の灯を取り戻す。帰還すると全品と所持金を預けられる。'],
+ artisan:['工匠の迷宮',15,'持ち込みはIC制作品のみ。所持金なし。帰還品は保管。'],
  deep:['忘却の縦穴',30,'持ち込みなし。草・巻物・腕輪の多くは未識別で始まる。'],
  daily:['今日の遺跡',9,'日本時間で毎日変わる共通の地形。装備の継承なし。'],
  abyss:['無明の深淵',99,'持ち込みなし。三十三階ごとに強敵が待つ長い旅。']
@@ -365,7 +372,282 @@ function reveal(){
  light(s.p);for(let d of dirs)light(s.p+d);
  for(const e of s.mobs)if(seenMob(e)&&!book.seen.includes(e.k))book.seen.push(e.k)
 }
-function newRun(mode='trail',seed=crypto.getRandomValues(new Uint32Array(1))[0],carry=false){
+// Settlement and departure share the same save as the expedition.
+// All balance values here are provisional except existing rules and agreed ranges.
+const BASE={
+ capacity:60,kit:{bigRice:1,potion:1,stone:5,knockStaff:1},
+ rules:{trail:'free',artisan:'ic',deep:'none',daily:'none',abyss:'none'},
+ oreRate:.75,gemRate:.15,bookRate:.08,
+ buy:1.35,sell:.6,plusValue:15,unlockFloor:5,refreshFloor:2,
+ fixed:['bigRice','potion','escape','ore','sword','leatherShield','soul'],
+ random:['forgeJar','shard','knockStaff','manual','lifeHerb','spear'],
+ advanced:['windShield','lightningStaff'],rare:{windBlade:'SR',dragonShield:'SSR',emberSeed:'R',crystalBlade:'LR',manual:'SR',shard:'R'},
+ // max plus, gold per level, material
+ forge:[[3,35,null],[6,55,'ore'],[8,90,'shard']],
+ recipes:{potion:{ore:1},bronzeShield:{ore:3},spear:{ore:4},lightningStaff:{ore:2,shard:1}},
+ slots:3,prayer:600,points:1,soulPrice:1500,manualPrice:300,
+ skills:{
+  vigor:{name:'生命力',rank:'N',cost:120,hp:4},
+  guard:{name:'堅守',rank:'R',sp:3,def:1},
+  healing:{name:'自然治癒',rank:'SR',manual:1,heal:1},
+  resolve:{name:'不屈の魂',rank:'SSR',sp:5,requires:'vigor',low:2}
+ },
+ ranks:{
+  N:{life:2,repair:50,protect:60,shop:2,order:5,days:1},
+  R:{life:2,repair:80,mat:'ore',protect:100,shop:3,order:6,days:1},
+  SR:{life:2,repair:120,mat:'shard',protect:180,shop:4,order:7,days:2},
+  SSR:{life:1,protect:300,shop:6,order:8,days:3},
+  LR:{life:1,protect:500,shop:10,order:10,days:5}
+ },
+ visit:.18,early:.3,fee:1,visitFrom:2
+
+};
+Object.assign(itemDefs,{
+ manual:{name:'スキルの書',kind:'material',value:BASE.manualPrice,desc:'スキル屋で自然治癒を習得できる。'},
+ soul:{name:'追憶の結晶',kind:'material',value:BASE.soulPrice,desc:'スキル図鑑で失った力を復活させる。'},
+ ore:{name:'灯鉄鉱',kind:'material',value:24,desc:'鍛冶屋や工房で使う鉱石。'},
+ shard:{name:'星の欠片',kind:'material',value:90,desc:'強化や制作に使う希少素材。'}
+});
+const validAmount=n=>Number.isSafeInteger(n)&&n>=0;
+const returns=k=>['free','ic'].includes(BASE.rules[k]);
+function freshBase(){
+ return {v:1,store:[],overflow:[],materials:{},locked:{},purse:0,serial:0,trips:0,sp:0,
+  learned:{},equipped:[],history:[],lost:[],stock:null,order:null}
+}
+function remember(id){if(!book.codex.includes(id))book.codex.push(id)}
+function shelve(item){
+ const h=book.base,o={...item};delete o.uid;delete o.p;remember(o.id);
+ if(kind(o)==='material'&&o.pin){
+  h.locked[o.id]=(h.locked[o.id]||0)+o.n;return
+ }
+ if(kind(o)==='material'&&!o.ic){
+  h.materials[o.id]=(h.materials[o.id]||0)+o.n;return
+ }
+ o.key=++h.serial;
+ (h.store.length<BASE.capacity?h.store:h.overflow).push(o)
+}
+function clearPack(){
+ Object.assign(s,{bag:[],gold:0,weapon:0,shield:0,bracelet:0,ready:'',readyUid:0,pending:''})
+}
+function migrate(){
+ if(s?.readyUid&&!s.bag.some(o=>o.uid===s.readyUid))s.readyUid=0;
+ if(book.base)return;
+ book.base=freshBase();restock();
+ if(book.keepsake)shelve(book.keepsake);
+ delete book.keepsake;
+ if(s?.over){clearPack();s.atBase=true}
+}
+function settle(outcome,safe){
+ if(!book.base||s.practice)return;
+ const h=book.base;
+ if(safe&&returns(s.mode)){
+  s.receipt={count:s.bag.length,gold:s.gold};
+  for(const o of s.bag)shelve(o);
+  book.bank+=s.gold;
+ }
+ if(returns(s.mode)){
+  if(outcome==='death'){
+   s.loss=h.equipped.map(id=>passive(id).name+' '+(h.learned[id].ward?'保護消費':h.learned[id].life===1?'喪失':'耐久 −1'));
+   skillLoss()
+  }
+  if(safe&&s.floor>=BASE.refreshFloor){h.trips++;h.sp+=BASE.points;s.receipt.sp=BASE.points;restock()}
+ }
+ clearPack()
+}
+function transfer(amount,deposit){
+ const h=book.base;
+ if(!validAmount(amount)||!amount||amount>(deposit?h.purse:book.bank))return false;
+ h.purse+=deposit?-amount:amount;book.bank+=deposit?amount:-amount;return true
+}
+const stockpile=()=>book.base.store.concat(book.base.overflow);
+function removeStored(o){
+ const h=book.base,a=h.store.includes(o)?h.store:h.overflow;
+ if(!a.includes(o))return false;
+ a.splice(a.indexOf(o),1);
+ while(h.overflow.length&&h.store.length<BASE.capacity)h.store.push(h.overflow.shift());
+ return true
+}
+function compatible(a,b){
+ return stack(a)&&a.id===b.id&&!!a.pin===!!b.pin&&!!a.ic===!!b.ic&&!!a.supply===!!b.supply
+}
+function packPlan(mode,keys,gold,kit){
+ const h=book.base,rule=BASE.rules[mode],items=stockpile().filter(o=>keys.includes(o.key));
+ if((rule==='ic'&&kit)||!rule||items.length!==keys.length||!validAmount(gold)||gold>book.bank||
+    (rule!=='free'&&gold)||(rule==='none'&&items.length)||(rule==='ic'&&items.some(o=>!o.ic)))return;
+ const slots=kit?Object.keys(BASE.kit).map(id=>({id,supply:true})):[];
+ for(const o of items)if(!slots.some(i=>compatible(i,o)))slots.push(o);
+ return {items,slots:slots.length}
+}
+function depart(mode,keys,gold,kit){
+ if(!s.over)return false;
+ const plan=packPlan(mode,keys,gold,kit);
+ if(!plan||plan.slots>CAP)return false;
+ newRun(mode,undefined,kit);
+ for(const item of plan.items){
+  const o={...item,uid:++s.uid};delete o.key;
+  if(!add(o)||!removeStored(item))throw Error('pack');
+  identify(o)
+ }
+ book.bank-=gold;s.gold=gold;return true
+}
+function validBase(b){
+ const h=b.base;
+ if(!validAmount(b.bank))return false;
+ if(!h)return !('base' in b)&&(!b.keepsake||validItem(b.keepsake));
+ const all=[...h.store,...h.overflow];
+ return h.v===1&&[h.store,h.overflow,h.equipped,h.history,h.lost].every(Array.isArray)&&
+ [h.serial,h.trips,h.sp,h.purse,b.bank+h.purse].every(validAmount)&&
+ all.every(o=>validItem(o)&&o.key>0&&validAmount(o.key)&&o.key<=h.serial)&&new Set(all.map(o=>o.key)).size===all.length&&
+ [...Object.entries(h.materials),...Object.entries(h.locked)].every(([id,n])=>itemDefs[id]?.kind==='material'&&validAmount(n))&&
+ validFacilities(h)
+}
+function validItem(o){
+ return Object.hasOwn(itemDefs,o.id)&&validAmount(o.n)&&o.n>0&&(!o.seal||Object.hasOwn(seals,o.seal))&&
+ (o.left==null||validAmount(o.left))&&(o.plus==null||validAmount(o.plus))
+}
+const funds=()=>book.bank+book.base.purse;
+function materialLock(id,lock){
+ const h=book.base,from=lock?h.materials:h.locked,to=lock?h.locked:h.materials;
+ if(!from[id])return false;
+ to[id]=(to[id]||0)+from[id];from[id]=0;return true
+}
+function canPay(g,items={}){
+ return validAmount(g)&&funds()>=g&&Object.entries(items).every(([id,n])=>validAmount(n)&&(book.base.materials[id]||0)>=n)
+}
+function pay(g,items={}){
+ if(!canPay(g,items))return false;
+ const h=book.base,w=Math.min(g,h.purse);
+ h.purse-=w;book.bank-=g-w;
+ for(const [id,n] of Object.entries(items))h.materials[id]-=n;
+ return true
+}
+const basePrice=id=>Math.ceil(itemDefs[id].value*BASE.buy);
+const stockItem=id=>itemDefs[id].charges?{id,n:1,left:itemDefs[id].charges}:{id,n:1};
+const space=id=>kind({id})==='material'||book.base.store.length<BASE.capacity;
+function restock(){
+ const draw=a=>a[crypto.getRandomValues(new Uint32Array(1))[0]%a.length];
+ book.base.stock=[draw(BASE.random),draw(Object.keys(BASE.rare))]
+}
+function goods(){
+ const h=book.base;
+ return [...BASE.fixed,...((book.best.trail||0)>=BASE.unlockFloor?BASE.advanced:[]),h.stock[0]].filter(Boolean)
+}
+const rate=id=>BASE.ranks[BASE.rare[id]];
+function buyItem(id,rare){
+ const h=book.base;
+ if(!space(id)||(rare?h.stock[1]!==id:!goods().includes(id)))return false;
+ if(!pay(basePrice(id)*(rare?rate(id).shop:1)))return false;
+ if(h.stock[+rare]===id)h.stock[+rare]=null;
+ shelve(stockItem(id));return true
+}
+const resale=o=>o.supply?0:Math.ceil((itemDefs[o.id].value+BASE.plusValue*(o.plus||0))*o.n*BASE.sell);
+function sellItem(o){
+ if(o.pin||!resale(o)||!removeStored(o))return false;
+ book.base.purse+=resale(o);return true
+}
+function upgradeCost(o){
+ const n=(o.plus||0)+1,level=BASE.forge.find(a=>a[0]>=n);
+ if(!level||!['weapon','shield'].includes(kind(o)))return;
+ return [n*level[1],level[2]?{[level[2]]:1}:{}]
+}
+function upgrade(o){
+ const cost=upgradeCost(o);
+ if(!stockpile().includes(o)||!cost||!pay(...cost))return false;
+ o.plus=(o.plus||0)+1;return true
+}
+function createItem(id){
+ const materials=BASE.recipes[id];
+ if(!materials||!space(id)||!pay(0,materials))return false;
+ shelve({...stockItem(id),ic:true});return true
+}
+const passive=id=>BASE.skills[id],rankOf=id=>BASE.ranks[passive(id).rank];
+function bonus(stat){
+ if(!book.base||s.practice||!returns(s.mode))return 0;
+ return book.base.equipped.reduce((v,id)=>v+(book.base.learned[id]&&passive(id)[stat]||0),0)
+}
+function learn(id,revive=false){
+ const h=book.base,a=passive(id);
+ if(!a||h.learned[id]||h.history.includes(id)!==revive)return false;
+ if(revive){if(!pay(0,{soul:1}))return false}
+ else{
+  if((a.requires&&!h.lost.includes(a.requires))||h.sp<(a.sp||0)||!pay(a.cost||0,a.manual?{manual:a.manual}:{}))return false;
+  h.sp-=a.sp||0;h.history.push(id)
+ }
+ h.learned[id]={life:rankOf(id).life,ward:false};return true
+}
+function toggleSkill(id){
+ const h=book.base;
+ if(!h.learned[id])return false;
+ if(h.equipped.includes(id))h.equipped=h.equipped.filter(i=>i!==id);
+ else if(h.equipped.length<BASE.slots)h.equipped.push(id);else return false;
+ return true
+}
+function repairCost(id){
+ const r=rankOf(id);
+ return [r.repair,r.mat?{[r.mat]:1}:{}]
+}
+function mend(id){
+ const a=book.base.learned[id],max=rankOf(id).life;
+ if(!a||a.life>=max||!pay(...repairCost(id)))return false;
+ a.life=max;return true
+}
+function skillLoss(){
+ const h=book.base;
+ for(const id of [...h.equipped]){
+  const a=h.learned[id];
+  if(passive(id).lossWhen&&!passive(id).lossWhen(s))continue;
+  if(a.ward){a.ward=false;continue}
+  if(--a.life===0){
+   toggleSkill(id);delete h.learned[id];if(!h.lost.includes(id))h.lost.push(id)
+  }
+ }
+}
+const wardPrice=ids=>ids.reduce((g,id)=>g+rankOf(id).protect,0);
+function protect(ids){
+ const h=book.base;
+ if(!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!h.learned[id]||h.learned[id].ward)||!pay(wardPrice(ids)))return false;
+ ids.forEach(id=>h.learned[id].ward=true);return true
+}
+function pray(){
+ if(book.base.prayer||!pay(BASE.prayer))return false;
+ book.base.prayer=true;return true
+}
+function orderItem(id){
+ const h=book.base,r=rate(id);
+ if(!r||h.order||!book.codex.includes(id))return false;
+ const paid=basePrice(id)*r.order;
+ if(!pay(paid))return false;
+ h.order={key:++h.serial,id,paid,due:h.trips+r.days,fee:basePrice(id)*BASE.fee};return true
+}
+function visit(){
+ const h=book.base;
+ s.visit=null;
+ if(s.mode!=='trail'||!h.order||s.floor<BASE.visitFrom||!chance(BASE.visit))return;
+ if(h.trips>=h.order.due||chance(BASE.early))s.visit=h.order.key
+}
+function deliver(key,away){
+ const h=book.base,o=h.order;
+ if(!o||o.key!==key||away===!!s.over)return false;
+ if(away){
+  if(s.mode!=='trail'||s.visit!==key||s.gold<o.fee||!fits(o)||!add(make(o.id)))return false;
+  s.gold-=o.fee;s.visit=null
+ }else{
+  if(h.trips<o.due||!space(o.id))return false;
+  shelve(stockItem(o.id))
+ }
+ h.order=null;return true
+}
+function validFacilities(h){
+ const o=h.order,known=id=>Object.hasOwn(BASE.skills,id);
+ return Array.isArray(h.stock)&&h.stock.length===2&&h.stock.every((id,i)=>id===null||(i?!!rate(id):BASE.random.includes(id)))&&
+ (!o||rate(o.id)&&[o.key,o.paid,o.due,o.fee].every(validAmount)&&o.key<=h.serial)&&
+ h.history.every(known)&&h.lost.every(id=>h.history.includes(id))&&
+ new Set(h.equipped).size===h.equipped.length&&h.equipped.every(id=>known(id)&&h.learned[id])&&
+ Object.entries(h.learned).every(([id,a])=>known(id)&&h.history.includes(id)&&a.life>0&&validAmount(a.life)&&typeof a.ward==='boolean')
+}
+
+
+function newRun(mode='trail',seed=crypto.getRandomValues(new Uint32Array(1))[0],kit=BASE.rules[mode]!=='ic'){
  const start=mode==='daily'?Number(new Date(Date.now()+32400000).toISOString().slice(0,10).replaceAll('-','')):seed||1;
  s={mode,seed:start,rnd:start,end:modes[mode][1],over:'',floor:1,turn:0,uid:0,hp:24,max:24,lv:1,xp:0,food:100,gold:0,energy:3,kills:0,walks:0,
     weapon:0,shield:0,bracelet:0,bag:[],known:[],aliases:{},log:[],gifts:[],power:0,guard:0,quick:0,face:W,stock:[],dealt:false};
@@ -373,10 +655,10 @@ function newRun(mode='trail',seed=crypto.getRandomValues(new Uint32Array(1))[0],
   let aliases=shuffle('白藍琥珀珊瑚翡翠金銀紫紺紅黒桜雪桃'.split(''));
   for(let id of group(k))if((mode==='deep'||mode==='abyss'||chance(.42))&&!['identifyScroll','eyeHerb','lifeHerb'].includes(id))s.aliases[id]=aliases.pop()+({grass:'色の草',scroll:'印の巻物',bracelet:'の腕輪'})[k]
  }
- for(let id of ['bigRice','potion','stone','knockStaff'])add(make(id,id==='stone'?5:1));
- if(mode==='trail'&&carry&&book.keepsake){let o={...book.keepsake,uid:++s.uid};add(o);s[itemDefs[o.id].kind]=o.uid;identify(o);book.keepsake=null}
- if(mode==='trail'&&carry){s.gold=book.bank;book.bank=0}
- floor();say('最深'+s.end+'階で、消えた灯を取り戻そう。','gold');say('方向キーで歩く。敵に向かって進むと攻撃。');effects=[];
+ if(kit)for(const [id,n] of Object.entries(BASE.kit)){
+  const o=make(id,n);if(book.base&&returns(mode))o.supply=true;add(o)
+ }
+ s.max+=bonus('hp');s.hp=s.max;floor();say('最深'+s.end+'階で、消えた灯を取り戻そう。','gold');say('方向キーで歩く。敵に向かって進むと攻撃。');effects=[];
 }
 function spawn(p,k,boss=false){
  if(p===s.p||!on(p)||enemy(p))return;
@@ -483,14 +765,19 @@ function floor(){
  }
  // Guarantee one early defensive option without altering the topology or other loot.
  if(f===2&&!s.boss&&!s.loot.some(o=>kind(o)==='shield'))put(free(home),'leatherShield');
+ if(book.base&&returns(s.mode)&&!s.practice){
+  if(chance(BASE.oreRate))put(all(),chance(BASE.gemRate)?'shard':'ore');
+  if(chance(BASE.bookRate))put(all(),'manual');
+  visit()
+ }
  book.best[s.mode]=Math.max(book.best[s.mode]||0,f);reveal()
 }
 
 // One turn is committed only after an action succeeds.
 const eq=k=>s.bag.find(o=>o.uid===s[k]),worn=o=>['weapon','shield','bracelet'].some(k=>s[k]===o.uid),
  band=k=>itemDefs[eq('bracelet')?.id]?.braceletEffect===k,
- atk=()=>3+Math.floor(Math.min(s.lv,24)*.56+Math.max(0,s.lv-24)*.32)+(itemDefs[eq('weapon')?.id]?.attack||0)+(eq('weapon')?.plus||0)+2*gift('sun')+band('power')+2*band('curse')+(s.power?2:0),
- def=()=>Math.floor((s.lv-1)/7)+(itemDefs[eq('shield')?.id]?.defense||0)+(eq('shield')?.plus||0)+gift('iron')+band('guard')+(s.guard?2:0),
+ atk=()=>3+(s.hp<=s.max/3?bonus('low'):0)+Math.floor(Math.min(s.lv,24)*.56+Math.max(0,s.lv-24)*.32)+(itemDefs[eq('weapon')?.id]?.attack||0)+(eq('weapon')?.plus||0)+2*gift('sun')+band('power')+2*band('curse')+(s.power?2:0),
+ def=()=>bonus('def')+Math.floor((s.lv-1)/7)+(itemDefs[eq('shield')?.id]?.defense||0)+(eq('shield')?.plus||0)+gift('iron')+band('guard')+(s.guard?2:0),
  need=()=>7+s.lv*5,nearest=()=>s.mobs.filter(seenMob).sort((a,b)=>dist(a.p,s.p)-dist(b.p,s.p)),
  hazard=()=>s.mobs.some(e=>seenMob(e)&&(dist(e.p,s.p)<=3||e.spell.length||['archer','spitter'].includes(e.k))),
  pot=()=>3-gift('ash');
@@ -501,11 +788,7 @@ function finish(outcome,cause){
  s.over=outcome;s.cause=cause;
  let win=outcome==='clear',safe=win||outcome==='return';
  if(win)book.wins[s.mode]=(book.wins[s.mode]||0)+1;
- if(safe&&s.mode==='trail'){
-  let value=s.bag.filter(o=>!worn(o)).reduce((n,o)=>n+price(o),0);
-  book.bank=Math.min(99999,book.bank+s.gold+value);
-  let o=eq('weapon')||eq('shield')||eq('bracelet');if(o)book.keepsake={...o}
- }
+ settle(outcome,safe);
  book.records.unshift({mode:s.mode,f:s.floor,k:s.kills,t:s.turn,lv:s.lv,seed:s.seed,cause,outcome});book.records.length=Math.min(24,book.records.length)
 }
 function hurt(n,who){
@@ -596,7 +879,7 @@ function move(d){
  else{
   let p=s.p;s.p+=d;fx(s.p,'walk','',p);
   if(land())return;
-  if(!s.over&&s.food&&!s.mobs.some(e=>dist(e.p,s.p)<=2)&&++s.walks%3===0)heal(1+gift('leaf')+band('regen'))
+  if(!s.over&&s.food&&!s.mobs.some(e=>dist(e.p,s.p)<=2)&&++s.walks%3===0)heal(1+bonus('heal')+gift('leaf')+band('regen'))
  }
  tick()
 }
@@ -604,6 +887,7 @@ function descend(pit=false){
  if(bossAlive()||(!pit&&s.p!==s.exit))return;
  if(s.floor===s.end){finish('clear','灯を地上へ持ち帰った');return}
  s.floor++;floor();s.energy=Math.min(6,s.energy+2*gift('wing'));fx(s.p,'floor');
+ if(s.visit)say('裏商人が出張中。メニューで依頼品を受け取れます。','gold');
  say((pit?'落とし穴で ':'')+themes[s.biome]+'・地下'+s.floor+'階','gold');
  if(s.boss)say('守り手を倒すと階段が開く。','red');
  if((s.floor-1)%3===0&&s.gifts.length<Object.keys(gifts).length){
@@ -805,13 +1089,13 @@ Object.assign(itemDefs,{
 for(let [id,desc] of Object.entries({
  blastJar:'隣接する敵全員に10＋レベルの1/3（切り捨て）のダメージ。',bindingBall:'命中で1ダメージと3手の移動封じ。隣接攻撃や特技は使える。',sealStaff:'正面の敵の特技を6手封じ、予告を取り消す。通常攻撃は受ける。',confusionHerb:'敵を3手混乱させ、でたらめに歩かせる。',pushStaff:'正面の敵を2マス押す。途中の罠を起動する。',potion:'最大HPの25％を回復する。回復量は15〜30。',seed:'満腹度が25回復する。',spear:'攻撃力+3。正面2マス先にも攻撃が届く。',windBlade:'攻撃力+6。狙った敵の両脇も薙ぎ払う。',katana:'攻撃力+4。ときどき会心の一撃が出る。',crystalBlade:'攻撃力+5。無傷の敵への初撃がさらに+3。',
  mirrorShield:'守り+2。羽と酸を相手にはね返す。',dragonShield:'守り+3。予告攻撃のダメージをさらに4減らす。',windShield:'守り+5。風を封じた希少な盾。',scoutBracelet:'敵の位置が地図に映る。隠れている敵は除く。',
- sleepHerb:'見えている最も近い敵を4ターン眠らせる。',weakHerb:'正面の隣の敵に2ダメージを与え、攻撃力を2下げる。',shieldScroll:'次の5回の被ダメージを2減らす。',powerScroll:'次の10手、攻撃力が2上がる。',poisonStaff:'正面の敵を毒にし、5手にわたり2ずつダメージ。',slowStaff:'正面の敵の行動が6手の間、一手おきになる。',shareStaff:'正面の敵が次の3回、自分が与えたダメージも受ける。',lightningStaff:'正面の敵に14＋レベルの半分（切り捨て）のダメージ。',knockStaff:'正面の敵を最大5マス吹き飛ばし、3ダメージ。途中の罠を起動する。',flashOrb:'命中時に1ダメージを与え、3ターン眠らせる。',fireFlask:'命中時に5ダメージ。さらに3手、2ずつダメージ。',relic:'帰還すると65Gで換金できる古代の秘宝。'
+ sleepHerb:'見えている最も近い敵を4ターン眠らせる。',weakHerb:'正面の隣の敵に2ダメージを与え、攻撃力を2下げる。',shieldScroll:'次の5回の被ダメージを2減らす。',powerScroll:'次の10手、攻撃力が2上がる。',poisonStaff:'正面の敵を毒にし、5手にわたり2ずつダメージ。',slowStaff:'正面の敵の行動が6手の間、一手おきになる。',shareStaff:'正面の敵が次の3回、自分が与えたダメージも受ける。',lightningStaff:'正面の敵に14＋レベルの半分（切り捨て）のダメージ。',knockStaff:'正面の敵を最大5マス吹き飛ばし、3ダメージ。途中の罠を起動する。',flashOrb:'命中時に1ダメージを与え、3ターン眠らせる。',fireFlask:'命中時に5ダメージ。さらに3手、2ずつダメージ。',relic:'商店で売れる古代の秘宝。'
 }))itemDefs[id].desc=desc;
-const categories={weapon:'武器',shield:'盾',bracelet:'腕輪',staff:'杖',grass:'草',scroll:'巻物',jar:'壺',food:'食料',throw:'投げ物',heal:'薬',escape:'帰還',treasure:'遺物',money:'金貨'};
+const categories={material:'素材',weapon:'武器',shield:'盾',bracelet:'腕輪',staff:'杖',grass:'草',scroll:'巻物',jar:'壺',food:'食料',throw:'投げ物',heal:'薬',escape:'帰還',treasure:'遺物',money:'金貨'};
 const group=k=>Object.keys(itemDefs).filter(id=>itemDefs[id].kind===k),kind=o=>itemDefs[o.id].kind,stack=o=>kind(o)==='throw',
- unknown=o=>s.aliases[o.id]&&!s.known.includes(o.id),baseName=o=>unknown(o)?s.aliases[o.id]:itemDefs[o.id].name,
- label=o=>baseName(o)+(o.seal?'〈'+seals[o.seal][0]+'〉':'')+(o.plus?'＋'+o.plus:'')+(o.left!=null?' ['+o.left+']':'')+(o.n>1?' ×'+o.n:''),
- price=o=>unknown(o)?15:(itemDefs[o.id].value+15*(o.plus||0))*o.n,
+ unknown=o=>!s.over&&s.aliases[o.id]&&!s.known.includes(o.id),baseName=o=>unknown(o)?s.aliases[o.id]:itemDefs[o.id].name,
+ label=o=>(o.ic?'◆':o.supply?'支給・':'')+baseName(o)+(o.seal?'〈'+seals[o.seal][0]+'〉':'')+(o.plus?'＋'+o.plus:'')+(o.left!=null?' ['+o.left+']':'')+(o.n>1?' ×'+o.n:''),
+ price=o=>o.supply?0:unknown(o)?15:(itemDefs[o.id].value+15*(o.plus||0))*o.n,
  gear=o=>['weapon','shield','bracelet'].includes(kind(o));
 function randomId(rare=false){
  if(rare||chance(.05))return pick(['windBlade','windShield','crystalBlade','dragonShield','fortuneBracelet','towerShield','emberSeed','lightningStaff','relic','royalMeal']);
@@ -827,10 +1111,10 @@ function identify(o){
  if(unknown(o)){s.known.push(o.id);say('正体は「'+baseName(o)+'」だった。','gold')}
  if(!book.codex.includes(o.id))book.codex.push(o.id)
 }
-function fits(o){return s.bag.length<CAP||stack(o)&&s.bag.some(i=>i.id===o.id)}
+function fits(o){return s.bag.length<CAP||stack(o)&&s.bag.some(i=>compatible(i,o))}
 function add(o){
  if(!fits(o))return false;
- let i=stack(o)&&s.bag.find(i=>i.id===o.id);
+ let i=stack(o)&&s.bag.find(i=>compatible(i,o));
  if(i)i.n+=o.n;else{delete o.p;s.bag.push(o)}
  if(!unknown(o))identify(o);return true
 }
@@ -844,6 +1128,7 @@ function pickup(){
 function take(o,all=false){
  if(!all&&o.n>1){o.n--;return {...o,n:1,uid:++s.uid}}
  if(worn(o))s[kind(o)]=0;
+ if(s.readyUid===o.uid)s.readyUid=0;
  s.bag=s.bag.filter(i=>i!==o);return o
 }
 function place(o,p){
@@ -910,7 +1195,7 @@ function use(o,t){
  if(gear(o)){identify(o);s[k]=worn(o)?0:o.uid;fx(s.p,'equip','',s.p,k);say(label(o)+(worn(o)?'を装備した。':'を外した。'),'gold');tick();return}
  if(k==='staff'){cast(o);return}
  if(k==='throw'){toss(o);return}
- if(k==='treasure')return;
+ if(['treasure','material'].includes(k))return;
  if(['identify','change','forge'].includes(a)&&!targets(o).includes(t)||a==='identifyJar'&&!targets(o).length){say('対象になる道具がない。');return}
  let was=unknown(o);identify(o);if(!['heal','healJar','life'].includes(a)&&k!=='heal')fx(s.p,'use','',s.p,k);if(!was)say(baseName(o)+'を使った。');
  if(k==='grass')feed(3);
@@ -947,7 +1232,7 @@ function trade(o,buy){
   if(!s.stock.includes(o)||cost>s.gold||!fits(o))return;
   s.stock.splice(s.stock.indexOf(o),1);s.gold-=cost;add(o)
  }else{
-  if(!s.bag.includes(o)||worn(o)||o.pin)return;
+  if(!s.bag.includes(o)||worn(o)||o.pin||o.supply)return;
   s.gold+=cost;take(o,true)
  }
  say(label(o)+(buy?'を買った。':'を売った。'),'gold');fx(s.p,'loot')
@@ -1740,6 +2025,7 @@ function scenery(c,f,x,y,t){
  if(f.k==='spring'){sigil(c,x,y+3,t,'#5ef6f5');stamp(c,'gem',x,y-4,26);glow(c,x,y,23,'#338def77')}
 }
 
+atlas.material=atlas.gem;
 const field=$('field'),g=ctx(field),stage=$('stage'),urls={};
 let planned=[],aiming=false,flying=[],frameTime=0,dirty=true,cache=canvas(),lamps=[],centerX,centerY,shake=0,camera={x:0,y:0};
 const icon=k=>'<img aria-hidden="true" alt="" src="'+(urls[k]??=atlas[k].toDataURL())+'">';
@@ -2129,6 +2415,10 @@ function decode(raw){
    ||!ok(r.p)||!ok(r.exit)||!ok(r.home)||!dirs.includes(r.face)||!r.rnd
    ||!['seed','turn','lv','hp','max','food','floor','end','uid','scale','energy','local','xp','gold','biome'].every(k=>Number.isFinite(r[k]))
    ||r.floor<1||r.floor>r.end||r.hp<0||r.hp>r.max||!themes[r.biome]||r.bag.length>CAP
+   ||!validBase(b)||!validAmount(r.gold)||!r.bag.every(validItem)
+   ||new Set(r.bag.map(o=>o.uid)).size!==r.bag.length||r.bag.some(o=>!validAmount(o.uid)||o.uid>r.uid)
+   ||['weapon','shield','bracelet'].some(k=>r[k]&&!r.bag.some(o=>o.uid===r[k]&&kind(o)===k))
+   ||(b.base&&r.over&&(r.bag.length||r.gold))||(r.atBase&&!r.over)
    ||!r.rooms.every(o=>ok(o.c)&&Array.isArray(o.spots))
    ||!r.mobs.every(e=>ok(e.p)&&beasts[e.k]&&e.hp>0&&Array.isArray(e.spell))
    ||new Set([r.p,...r.mobs.map(e=>e.p)]).size!==r.mobs.length+1
@@ -2140,21 +2430,29 @@ function decode(raw){
 }
 function conflict(){
  if(blocked)return;
- blocked=true;stop();
- show('別のタブで冒険が進みました',()=>para('保存を守るため、この画面の操作を止めました。最新の記録を読み込みます。')+action('読み直す',()=>location.reload(),'yes'),null,true)
+ stop();
+ show('別のタブで冒険が進みました',()=>para('保存を守るため、この画面の操作を止めました。最新の記録を読み込みます。')+action('読み直す',()=>location.reload(),'yes'),null,true);blocked=true
+}
+function saveFailure(){
+ muteSave=true;stop();
+ show('保存できません',()=>para('端末の空き容量や保存設定を確認してください。操作を止めています。再読み込みすると最後に保存できた状態に戻ります。')+
+ action('保存を再試行',()=>{blocked=false;close();refresh()},'yes')+action('再読み込み',()=>location.reload()),null,true);
+ blocked=true;return false
 }
 function save(){
- if(practice)return;
- if(blocked||unreadable)return;
+ if(practice)return true;
+ if(blocked||unreadable)return false;
  try{
   const {lit,...run}=s,next=JSON.stringify({run,book});
-  if(localStorage.getItem(storage)!==lastRaw){conflict();return}
-  if(next===lastRaw)return;
-  if(lastRaw&&!recovered)localStorage.setItem(reserve,lastRaw);
+  if(localStorage.getItem(storage)!==lastRaw){conflict();return false}
+  if(next===lastRaw)return true;
+  if(!decode(next))return saveFailure();
+  if(localStorage.getItem(storage)!==lastRaw){conflict();return false}
   localStorage.setItem(storage,next);
   lastRaw=next;recovered=false;muteSave=false;
-  if(!localStorage.getItem(reserve)||s.over||s.turn===0)localStorage.setItem(reserve,next)
- }catch{muteSave=true;stop();hud()}
+  try{localStorage.setItem(reserve,next)}catch{muteSave=true}
+  return true
+ }catch{return saveFailure()}
 }
 function load(){
  let backup=null;
@@ -2162,11 +2460,14 @@ function load(){
  let a=decode(lastRaw);
  if(!a){a=decode(backup);recovered=!!a}
  if(a){
-  book={...book,...a.book};s=a.run;reveal();
+  book={...book,...a.book,base:a.book.base};s=a.run;migrate();reveal();
   if(recovered)say('予備の記録から '+s.turn+' 手目に復旧しました。','gold')
  }else{
-  newRun();
-  if(lastRaw||backup){unreadable=muteSave=true;say('記録を読めません。メニューから新しく始めるまで保存を停止します。','red')}
+  migrate();newRun();
+  if(lastRaw||backup||muteSave){
+   unreadable=muteSave=true;
+   show('保存記録を読み込めません',()=>para('元の記録は上書きしていません。ブラウザの保存設定を確認してください。')+action('再読み込み',()=>location.reload()),null,true);blocked=true
+  }
  }
 }
 function checkStorage(){
@@ -2221,14 +2522,14 @@ function hud(){
  btn('quick',quick?icon(kind(quick))+'<span>'+(kind(quick)==='staff'?'杖':'×')+'</span>'+(quick.left??quick.n):'＋登録');
  btn('skill','<span>'+icon('lamp')+'灯術</span><span id="charge">'+Array.from({length:6},(_,i)=>'<i class="'+(s.energy>i?'full':'')+'"></i>').join('')+'</span>');
  $('mini').hidden=!book.mini;if(book.mini)mapOn(ctx($('mini')));
- btn('hint',practice&&!s.mobs.length?'練習クリア　「次へ」で場面を変更':aiming?'方向を選ぶと、その場で向きを変えます':auto?'あと '+planned.length+' 歩　タップで停止':s.mobs.some(e=>e.spell.includes(s.p))?'予告範囲内　赤い床から離れよう':s.mobs.some(imminent)?'射線内　次の一手で狙われる':'')
+ btn('hint',s.visit&&!s.over?'裏商人が出張中 ・ メニューから受取':practice&&!s.mobs.length?'練習クリア　「次へ」で場面を変更':aiming?'方向を選ぶと、その場で向きを変えます':auto?'あと '+planned.length+' 歩　タップで停止':s.mobs.some(e=>e.spell.includes(s.p))?'予告範囲内　赤い床から離れよう':s.mobs.some(imminent)?'射線内　次の一手で狙われる':'')
 }
-function refresh(){hud();renderFX();save();if(blocked)return;if(s.over)result();else if(s.pending==='gift')offers()}
+function refresh(){hud();renderFX();save();if(blocked)return;if(s.over){if(s.atBase)town();else result()}else if(s.pending==='gift')offers()}
 function corridorChoice(){return !room(s.p)&&card.filter(d=>on(s.p+d)).length>2}
 function stop(){if(planned.length){planned=[];dirty=true}clearTimeout(hold);hold=0;clearTimeout(auto);auto=0;document.querySelector('.held')?.classList.remove('held');if(!aiming&&$('hint').textContent.includes('タップで停止'))btn('hint','')}
 function close(){if(blocked)return;dialog=false;$('veil').hidden=true;backTo=null}
 function run(fn){
- if(blocked||s.over||s.pending)return;
+ if(blocked||s.over||s.pending||dialog&&s.atBase)return;
  signal='';effects=[];aiming=false;close();fn();refresh()
 }
 function setup(){
@@ -2246,8 +2547,8 @@ function choice(k,title,note,fn,price='',disabled=false){
 }
 const pair=(...a)=>'<div class="buttons">'+a.join('')+'</div>',para=txt=>'<p>'+txt+'</p>',sub=txt=>'<h3>'+txt+'</h3>';
 function show(title,build,back,mandatory=false){
- if(blocked&&title!=='別のタブで冒険が進みました')return;
- stop();commands=[];backTo=back;dialog=true;$('veil').hidden=false;$('back').hidden=!back;$('close').hidden=mandatory;
+ if(blocked)return;
+ stop();commands=[];backTo=back;dialog=true;$('veil').hidden=false;$('back').hidden=!back;$('close').hidden=mandatory||!!s.over;
  $('heading').textContent=title;btn('content',build());$('content').scrollTop=0
 }
 function confirmAction(title,txt,yes,fn,back,danger=false){
@@ -2258,22 +2559,210 @@ function summary(){
 }
 function menu(){
  if(practice)return drillMenu();
- show('未知の迷宮',()=>summary()+sub(modes[s.mode][0]+(s.layout?' ・ '+s.layout:''))+
+ if(s.over)return town();
+ show('未知の迷宮',()=>summary()+(s.visit?action('裏商人から受け取る',fieldDelivery,'yes'):'')+sub(modes[s.mode][0]+(s.layout?' ・ '+s.layout:''))+
  para(s.boss&&bossAlive()?'守り手を倒し、階段の封印を解こう。':modes[s.mode][2])+
- '<div class="split">'+[action('持ち物 '+s.bag.length+'/'+CAP,()=>inventory()),action('全体地図',mapDialog),action('冒険の記録',historyDialog),action('図鑑',()=>catalog()),action('遊び方',help),action('設定',settings),action('戦績',records),action('冒険を選ぶ',()=>adventures(menu))].join('')+'</div>'+
+ '<div class="split">'+[action('持ち物 '+s.bag.length+'/'+CAP,()=>inventory()),action('全体地図',mapDialog),action('冒険の記録',historyDialog),action('図鑑',()=>catalog()),action('遊び方',help),action('設定',settings),action('戦績',records),action('冒険を放棄',()=>confirmAction('冒険を放棄','所持品と所持金を失います。帰還の紋なら安全に戻れます。','放棄する',()=>run(()=>finish('abandon','冒険放棄')),menu,true))].join('')+'</div>'+
  (s.gifts.length?sub('宿した灯')+s.gifts.map(k=>para(gifts[k].join('　'))).join(''):'')+
  '<small>'+(muteSave?'このブラウザで保存できません。':'自動保存＋予備記録　・　旅の種 '+s.seed)+'</small>')
 }
 function adventures(back){
- show('冒険を選ぶ',()=>Object.entries(modes).map(([k,[n,d,txt]],i)=>choice(['lamp','map','heart','treasure'][i],n+'　'+d+'階',txt,()=>begin(k,()=>adventures(back)),book.best[k]?'最深 '+book.best[k]+'F':'未踏')).join('')+para('どの冒険もレベル1から。別の冒険を始めると、進行中の旅が終わる。'),back,!!s.over)
+ show('冒険を選ぶ',()=>Object.entries(modes).map(([k,[n,d,txt]],i)=>choice(['lamp','gem','map','heart','treasure'][i],n+'　'+d+'階',txt,()=>begin(k,()=>adventures(back)),book.best[k]?'最深 '+book.best[k]+'F':'未踏')).join('')+para('どの冒険もレベル1から。死亡・放棄時は持ち出した品とお金を失う。'),back,!!s.over)
+}
+// Only apply an action once against the revision for which it was offered.
+function offer(title,description,yes,apply,back,next=back,danger=false){
+ const rev=lastRaw;let used=false;
+ confirmAction(title,description,yes,()=>{
+  if(used||blocked||rev!==lastRaw)return;
+  used=true;checkStorage();if(blocked)return;
+  if(!apply())return back();
+  if(save())next()
+ },back,danger)
+}
+function sheet(title,body,back=town){show(title,body,back,true)}
+const homeItem=o=>(o.pin?'★ ':'')+label(o);
+function village(){
+ const c=ctx($('village')),rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
+ ['#223051','#45416a','#915970','#eb996c','#ffce89'].forEach((v,i)=>rect(0,i*6,144,6,v));
+ rect(106,6,8,8,'#fff2bd');rect(105,8,10,4,'#fff2bd');
+ for(let i=0;i<21;i++)rect(i*37%144,i*13%15,1,1,'#f6dca2');
+ for(let x=0;x<144;x++){
+  let y=Math.floor(22+5*Math.sin(x*.15)+3*Math.cos(x*.31));rect(x,y,1,42,'#373655');
+  rect(x,30+Math.floor(3*Math.cos(x*.11)),1,20,'#1d293e')
+ }
+ for(const [x,y,w] of [[1,29,16],[22,25,22],[50,31,14],[71,22,22],[99,29,18],[127,26,15]]){
+  rect(x,y,w,14,'#855357');rect(x,y,w,2,'#462d42');rect(x+w-5,y-7,3,6,'#402e42');
+  for(let j=0;j<8;j++){rect(x+j-2,y-j,w+4-2*j,1,'#203348');rect(x+j-2,y-j,3,1,'#619396')}
+  for(let i=3;i<w-2;i+=6){rect(x+i-1,y+3,4,6,'#513646');rect(x+i,y+4,2,3,'#ffcf73')}
+ }
+ rect(0,38,144,5,'#122336');rect(65,37,5,5,'#d9985a');rect(62,41,11,2,'#efbc6c')
+}
+function town(){
+ if(!s.over||blocked)return;
+ const h=book.base;
+ sheet('灯環の街',()=>'<canvas id="village" width="144" height="43"></canvas>'+
+ sub('預金 '+book.bank+' G　財布 '+h.purse+' G　'+h.sp+' SP')+
+ (h.overflow.length?para('一時保管 '+h.overflow.length+' 枠。倉庫に空きができると順に移ります。'):'')+
+ (h.order?para('取り寄せ　'+itemName(h.order.id)+' ・ '+(h.order.due<=h.trips?'受取可能':'あと '+(h.order.due-h.trips)+' 回')):'')+
+ action('冒険に出る',()=>adventures(town),'yes')+
+ '<div class="split hub">'+[
+ ['chest','倉庫 '+h.store.length+'/'+BASE.capacity,warehouse],['gem','素材倉庫',materials],
+ ['money','銀行',bankScreen],
+ ['bag','商店',market],['weapon','鍛冶屋',smithy],['map','図鑑',libraryScreen],['lamp','工房 IC',workshop],
+ ['heart','スキル屋',academy],['lamp','教会',church],['treasure','裏商人',broker],
+ ...(h.prayer?[['heart','祈り',()=>church(true)]]:[]),
+ ['map','戦績',()=>records(town)]
+ ].map(([i,n,f])=>action(icon(i)+n,f)).join('')+'</div>',null);
+ village()
+}
+function warehouse(){
+ const h=book.base;
+ sheet('倉庫　'+h.store.length+'/'+BASE.capacity,()=>para('★ は保護中。◆ は工房の制作品。持ち出す品は出発時に選びます。')+
+ (stockpile().map((o,i)=>(i===h.store.length?sub('一時保管'):'')+choice(kind(o),homeItem(o),itemDefs[o.id].desc,()=>{
+  sheet(homeItem(o),()=>para(itemDefs[o.id].desc+(o.seal?'　'+seals[o.seal][1]:''))+
+   action(o.pin?'保護を解除':'保護する',()=>{o.pin=!o.pin;if(save())warehouse()})+
+   action('手放す',()=>offer('手放す',homeItem(o)+' を失います。','手放す',()=>removeStored(o),warehouse,warehouse,true),'danger',o.pin),warehouse)
+ })).join('')||para('まだ預けた品はありません。')))
+}
+function materials(){
+ const h=book.base;
+ sheet('素材倉庫',()=>para('容量無制限。★ 保護中の素材は制作や強化で消費しません。')+
+ group('material').map(id=>{
+  const n=h.materials[id]||0,l=h.locked[id]||0;
+  const toggle=lock=>offer(itemName(id),lock?'使用可能な分をすべて保護します。':'この素材の保護をすべて解除します。',lock?'保護する':'解除する',()=>materialLock(id,lock),materials);
+  return '<div class="row">'+icon('gem')+'<span>'+itemName(id)+'<small>'+itemDefs[id].desc+'</small></span>× '+n+'　★ '+l+'</div>'+
+  (n||l?pair(n?action('保護する',()=>toggle(true)):'',l?action('保護を解除',()=>toggle(false)):''):'')
+ }).join(''))
+}
+const amountInput=(n=0)=>'<input aria-label="金額" id="amount" inputmode="numeric" pattern="[0-9]*" value="'+n+'">';
+const amount=()=>/^\d+$/.test($('amount').value)?Number($('amount').value):NaN;
+function bankScreen(){
+ const h=book.base;
+ function moveCash(deposit){
+  const n=amount(),name=deposit?'預ける':'引き出す';
+  if(!validAmount(n)||!n||n>(deposit?h.purse:book.bank))return $('notice').textContent='残高以内の正の整数を入力してください。';
+  offer(name,n+' G を'+(deposit?'財布から銀行へ':'銀行から財布へ')+'移します。',name,()=>transfer(n,deposit),bankScreen)
+ }
+ sheet('銀行',()=>sub('預金 '+book.bank+' G　財布 '+h.purse+' G')+para('帰還時は全額入金。出発時に預金から直接持ち出せます。財布も街に残ります。施設では財布、預金の順に支払います。')+
+ amountInput()+'<small id="notice"></small>'+pair(action('預ける',()=>moveCash(true)),action('引き出す',()=>moveCash(false))))
 }
 function begin(k,back){
- let carry=k==='trail'&&(book.bank||book.keepsake);
- const go=c=>{unreadable=false;close();stop();flying=[];aiming=false;newRun(k,undefined,c);refresh()};
- show(modes[k][0],()=>para(modes[k][2])+(!s.over?para((unreadable?'読み込めなかった記録を上書きします。':'')+'今の冒険を終了し、新しく始めます。今回の未帰還品は失われます。'):'')+
- (carry?para('預かり品　'+(book.keepsake?itemDefs[book.keepsake.id].name:'装備なし')+'　'+book.bank+' G')+action('預かり品を持って出発',()=>go(true),'yes'):'')+
- pair(action('戻る',back),action(carry?'手ぶらで出発':'出発する',()=>go(false),'yes')),back,!!s.over)
+ if(!s.over)return;
+ let keys=[],gold=0,kit=k!=='artisan';
+ const free=BASE.rules[k]==='free',allowed=stockpile().filter(o=>free||BASE.rules[k]==='ic'&&o.ic);
+ function paint(offset=0){
+  const plan=packPlan(k,keys,gold,kit);
+  sheet(modes[k][0],()=>para(modes[k][2])+
+   (free?sub('持ち出す金額　預金 '+book.bank+' G')+amountInput(gold):'')+
+   (BASE.rules[k]==='ic'?para('初期支給なし。◆ 印の道具を選べます。'):choice('bag','初期支給 '+(kit?'あり':'なし'),'食料・回復薬・投げ石・杖',()=>toggle(null),kit?'✓':'追加'))+
+   '<div class="dock">'+action('出発を確認　'+plan.slots+' / '+CAP+' 枠',confirmTrip,'yes',plan.slots>CAP)+'<small id="notice"></small></div>'+
+   allowed.map(o=>choice(kind(o),homeItem(o),itemDefs[o.id].desc,()=>toggle(o.key),keys.includes(o.key)?'✓ 選択中':'＋')).join(''),back);
+  $('content').scrollTop=offset
+ }
+ function read(){
+  if(free)gold=amount();
+  if(validAmount(gold)&&gold<=book.bank)return true;
+  $('notice').textContent='預金の範囲で整数を入力してください。';return false
+ }
+ function toggle(key){
+  if(!read())return;
+  if(!key)kit=!kit;else if(keys.includes(key))keys=keys.filter(x=>x!==key);else keys.push(key);
+  paint($('content').scrollTop)
+ }
+ function confirmTrip(){
+  if(!read())return;
+  const plan=packPlan(k,keys,gold,kit);
+  if(!plan||plan.slots>CAP)return;
+  offer('出発の確認',modes[k][0]+'　Lv 1　'+plan.slots+' 枠　'+gold+' G<br>'+
+   (kit?'初期支給あり':'初期支給なし')+'<br>'+plan.items.map(homeItem).join('、')+
+   '<br>死亡・放棄で持ち出した品とお金を失います。'+(returns(k)?'':'この迷宮では持ち帰りもできません。'),'出発する',
+   ()=>depart(k,keys,gold,kit),()=>paint(),()=>{close();stop();flying=[];aiming=false;refresh()})
+ }
+ paint()
 }
+const balance=()=>sub('利用可能 '+funds()+' G　'+book.base.sp+' SP');
+const itemName=id=>itemDefs[id].name;
+const needs=(g,items={})=>[g?g+' G':'',...Object.entries(items).map(([id,n])=>itemName(id)+' ×'+n+'（所持 '+(book.base.materials[id]||0)+'）')].filter(Boolean).join(' ・ ');
+function listing(id,rare,back){
+ const g=basePrice(id)*(rare?rate(id).shop:1);
+ return choice(kind({id}),itemName(id),itemDefs[id].desc,()=>offer('購入',itemName(id)+'　'+g+' G','購入する',()=>buyItem(id,rare),back),space(id)?g+' G':'満杯',!space(id)||g>funds())
+}
+function market(sell=false){
+ const back=()=>market(sell);
+ sheet('商店',()=>balance()+pair(action('買う',()=>market(),sell?'':'yes'),action('売る',()=>market(true),sell?'yes':''))+
+ (sell?para('売却金は財布へ。保護中・支給品は売れません。')+stockpile().map(o=>choice(kind(o),homeItem(o),'',()=>offer('売却',homeItem(o)+' を '+resale(o)+' G で売却します。','売る',()=>sellItem(o),back,back,true),resale(o)+' G',o.pin||!resale(o))).join(''):
+ para('地下'+BASE.refreshFloor+'階以降からの生還で限定品を入れ替えます。')+goods().map(id=>(book.base.stock[0]===id?sub('限定入荷'):'')+listing(id,false,back)).join('')))
+}
+function smithy(){
+ sheet('鍛冶屋',()=>balance()+para('武器と盾を一段強化します。印と保護は残ります。')+
+ (stockpile().filter(o=>['weapon','shield'].includes(kind(o))).map(o=>{
+  const cost=upgradeCost(o),d=cost?needs(...cost):'強化上限';
+  return choice(kind(o),homeItem(o),d,()=>offer('強化',homeItem(o)+' → ＋'+((o.plus||0)+1)+'<br>'+d,'強化する',()=>upgrade(o),smithy),'＋1',!cost||!canPay(...cost))
+ }).join('')||para('強化できる装備がありません。')))
+}
+function libraryScreen(){
+ const h=book.base;
+ sheet('図鑑',()=>pair(action('魔物図鑑',()=>catalog()),action('道具図鑑',()=>catalog('items')))+
+ action('スキル図鑑 ・ 復活',skillBook)+sub('取り寄せ可能な登録品')+balance()+
+ (h.order?para('依頼中の品は裏商人で確認できます。'):'')+
+ (book.codex.filter(id=>rate(id)).map(id=>{
+  const r=rate(id),g=basePrice(id)*r.order,d=r.days+' 回の生還で納品　前払い '+g+' G';
+  return choice(kind({id}),itemName(id),d,()=>offer('取り寄せ',itemName(id)+'<br>'+d+'。依頼は一度に1件。支払い後の取消はできません。','依頼する',()=>orderItem(id),libraryScreen,broker),'依頼',!!h.order||funds()<g)
+ }).join('')||para('対象の希少品を入手すると依頼できます。')))
+}
+function workshop(){
+ sheet('工房 ・ IC',()=>para('素材倉庫から消費して制作します。◆ 印の品は工匠の迷宮に持ち込めます。')+
+ Object.entries(BASE.recipes).map(([id,items])=>choice(kind({id}),itemName(id),needs(0,items),()=>offer('制作',itemName(id)+'<br>'+needs(0,items),'作る',()=>createItem(id),workshop),space(id)?'制作':'満杯',!space(id)||!canPay(0,items))).join(''))
+}
+function skillEffect(a){
+ return a.hp?'最大HP ＋'+a.hp:a.def?'守り ＋'+a.def:a.heal?'歩行回復 ＋'+a.heal:'HPが1/3以下で攻撃 ＋'+a.low
+}
+function skillTitle(id){
+ const a=book.base.learned[id];
+ return passive(id).name+' ・ '+passive(id).rank+(a?'　'+a.life+'/'+rankOf(id).life+(a.ward?' 祈':''):'')
+}
+function academy(){
+ const h=book.base;
+ sheet('スキル屋',()=>balance()+para('灯環・工匠で有効。地下'+BASE.refreshFloor+'階以降から生還で '+BASE.points+' SP。死亡で装着中の耐久が1減り、0で喪失。')+
+ sub('装着 '+h.equipped.length+' / '+BASE.slots)+Object.entries(BASE.skills).map(([id,a])=>{
+  const on=h.equipped.includes(id),owned=h.learned[id],d=skillEffect(a);
+  if(owned)return choice('heart',skillTitle(id),d,()=>{if(toggleSkill(id)&&save())academy()},on?'外す':'装着',!on&&h.equipped.length>=BASE.slots)+
+   (owned.life<rankOf(id).life?action('耐久回復　'+needs(...repairCost(id)),()=>offer('耐久回復',a.name+'　'+needs(...repairCost(id)),'回復',()=>mend(id),academy),'',!canPay(...repairCost(id))):'');
+  if(h.history.includes(id)||a.requires&&!h.lost.includes(a.requires))return '';
+  const cost=a.cost?a.cost+' G':a.sp?a.sp+' SP':needs(0,{manual:a.manual});
+  return choice('lamp',skillTitle(id),d+'　'+cost,()=>offer('習得',a.name+'　'+cost,'習得する',()=>learn(id),academy),'習得',h.sp<(a.sp||0)||!canPay(a.cost||0,a.manual?{manual:a.manual}:{}))
+ }).join('')+action('スキル図鑑 ・ 復活',skillBook))
+}
+function skillBook(){
+ const h=book.base;
+ sheet('スキル図鑑',()=>para('追憶の結晶 ×'+(h.materials.soul||0)+'　商店で購入できます。')+
+ (h.history.map(id=>choice('heart',skillTitle(id),skillEffect(passive(id)),()=>offer('復活',passive(id).name+'　追憶の結晶を1個消費します。','復活する',()=>learn(id,true),skillBook),h.learned[id]?'習得済':'喪失 ・ 復活',!!h.learned[id]||!h.materials.soul)).join('')||para('習得したスキルがここに記録されます。'))+
+ (h.prayer?para('永続能力　祈り　習得済み'):'')+action('スキル屋へ',academy),libraryScreen)
+}
+function church(remote=false){
+ const h=book.base,ids=h.equipped.filter(id=>!h.learned[id].ward),back=()=>church(remote);
+ const ask=group=>offer('スキル保護',group.map(id=>passive(id).name).join('、')+'　'+wardPrice(group)+' G','保護する',()=>protect(group),back);
+ sheet(remote?'祈り':'教会',()=>balance()+para('死亡時の耐久減少を一度防ぎます。無事に帰れば保護は続きます。')+
+ action('装着中を一括保護　'+wardPrice(ids)+' G',()=>ask(ids),'yes',!ids.length||funds()<wardPrice(ids))+
+ Object.entries(h.learned).map(([id,a])=>choice('heart',skillTitle(id),h.equipped.includes(id)?'装着中':'未装着',()=>ask([id]),a.ward?'保護中':rankOf(id).protect+' G',a.ward||funds()<rankOf(id).protect)).join('')+
+ (h.prayer?'':choice('lamp','祈りを習得','街から直接保護できる永続能力。装着枠は不要。',()=>offer('祈り',BASE.prayer+' G','習得',pray,back,town),BASE.prayer+' G',funds()<BASE.prayer)))
+}
+function broker(){
+ const h=book.base,o=h.order,wait=o?Math.max(0,o.due-h.trips):0;
+ sheet('裏商人',()=>balance()+sub('取り寄せ')+
+ (o?para(itemName(o.id)+'　支払済 '+o.paid+' G　'+(wait?'あと '+wait+' 回':'納品済'))+
+ action(space(o.id)?'拠点で受け取る ・ 無料':'倉庫が満杯',()=>offer('受取',itemName(o.id),'受け取る',()=>deliver(o.key,false),broker),'yes',wait>0||!space(o.id)):
+ action('図鑑から依頼',libraryScreen))+
+ para('灯環・工匠の地下'+BASE.refreshFloor+'階以降から生還すると納期が進みます。灯環での出張受取は有料。')+
+ sub('希少品')+(h.stock[1]?listing(h.stock[1],true,broker):para('売り切れ')))
+}
+function fieldDelivery(){
+ const o=book.base.order;
+ if(!o||o.key!==s.visit||s.over)return;
+ show('裏商人 ・ 出張',()=>para(itemName(o.id)+'　追加料金 '+o.fee+' G　所持 '+s.gold+' G。受け取った後に死亡・放棄すると失います。見送っても注文は残ります。')+
+ action(!fits(o)?'荷物が満杯':s.gold<o.fee?'所持金不足':'支払って受け取る',()=>offer('出張受取',itemName(o.id)+'　'+o.fee+' G','受け取る',()=>deliver(o.key,true),fieldDelivery,()=>{close();refresh()}),'yes',!fits(o)||s.gold<o.fee)+action('見送る',close),menu)
+}
+
 function records(back=menu){
  show('戦績',()=>Object.entries(modes).map(([k,[n]])=>'<div class="row"><span>'+n+'</span>最深 '+(book.best[k]||0)+'階　踏破 '+(book.wins[k]||0)+'回</div>').join('')+
  sub('最近の冒険')+(book.records.map(r=>'<div class="row"><span>'+modes[r.mode][0]+'　B'+r.f+'F<small>'+r.t+'手　討伐 '+r.k+'体　Lv '+r.lv+'</small></span><small>'+r.cause+'</small></div>').join('')||para('旅を終えるとここに記録が残る。')),back,!!s.over)
@@ -2294,13 +2783,13 @@ function help(){
  sub('敵の動きを読む')+para('全体地図の下に見える敵の状態を表示。敵は視界から外れると最後に見た場所を捜す。橙の点線は敵の射線。仲間が遮ると横に動く。残像が見えた敵だけが惑わされる。')+
  sub('罠を使う')+para('見つけた罠には方向キーで壊すか踏むかを選べる。杖で敵を押すと途中の罠を起動。針床はダメージ、腹減りは鈍足、落とし穴は足止め、鳴子は仲間を呼び、転移は敵を飛ばす。')+
  sub('灯術と回復')+para('敵を倒すと灯が1個たまる。満腹なら安全な場所を3歩でHPが1戻る。満腹度は通常5手で1減り、0だと毎手ダメージ。草は満腹度も3回復する。赤い予告からは次の一手で離れよう。守り手は長い眠りや転移に強い。')+
- sub('継ぎ火の合成')+para('旅商人や炉で一度だけ合成できる。装備中の武器・盾に同じ種類の品を重ねよう。素材の強化値に加えて＋1。特殊な素材なら効果も一つ継承できる。')+sub('帰還と保存')+para('各階の出発地点に立つと帰還できる。通常の迷宮なら装備していない品は換金し、装備を武器・盾・腕輪の優先順で一点預けられる。帰還した装備で前の預かり装備を更新する。敗北すると今回の持ち物を失う。')+
+ sub('継ぎ火の合成')+para('旅商人や炉で一度だけ合成できる。装備中の武器・盾に同じ種類の品を重ねよう。素材の強化値に加えて＋1。特殊な素材なら効果も一つ継承できる。')+sub('帰還と保存')+para('各階の出発地点に立つと帰還できる。灯環・工匠では全品を識別して預け、所持金は銀行へ。支給品は売値0G。敗北すると今回の持ち物を失う。')+
  para('自動保存はこのブラウザだけに残る。記録が読めない時は、前回の予備記録から復旧する。サイトデータの消去やプライベートブラウズに注意。'),menu)
 }
 function catalog(tab='mobs',cat='weapon'){
  show('旅の図鑑',()=>pair(action('魔物 '+book.seen.length+'/'+Object.keys(beasts).length,()=>catalog('mobs'),tab==='mobs'?'yes':''),action('道具 '+book.codex.length+'/'+Object.keys(itemDefs).length,()=>catalog('items'),tab==='items'?'yes':''))+
  (tab==='mobs'?Object.entries(beasts).map(([k,b])=>book.seen.includes(k)?'<div class="row">'+icon(k)+'<span>'+b[0]+'<small>'+b[4]+'</small></span></div>':'<div class="row"><small>未遭遇</small></div>').join(''):
- '<div class="split">'+Object.entries(categories).map(([k,n])=>action(n,()=>catalog(tab,k),cat===k?'yes':'')).join('')+'</div>'+group(cat).map(id=>'<div class="row">'+icon(cat)+'<span class="'+(book.codex.includes(id)?'gold':'')+'">'+itemDefs[id].name+'<small>'+itemDefs[id].desc+(['stone','ironStone','heavyRock','silverNeedle'].includes(id)?' 6レベルごとに威力＋1（最大＋6）。':'')+'</small></span></div>').join('')),menu)
+ '<div class="split">'+Object.entries(categories).map(([k,n])=>action(n,()=>catalog(tab,k),cat===k?'yes':'')).join('')+'</div>'+group(cat).map(id=>'<div class="row">'+icon(cat)+'<span class="'+(book.codex.includes(id)?'gold':'')+'">'+itemDefs[id].name+'<small>'+itemDefs[id].desc+(['stone','ironStone','heavyRock','silverNeedle'].includes(id)?' 6レベルごとに威力＋1（最大＋6）。':'')+'</small></span></div>').join('')),s.over?libraryScreen:menu,!!s.over)
 }
 function mapDialog(){
  let goal=null,parts=[],travel;
@@ -2397,14 +2886,14 @@ function detail(o){
   if(['changeJar','forgeJar','identifyScroll'].includes(o.id)){
    show('対象を選ぶ',()=>para(info(o))+(targets(o).map(t=>rowItem(t,()=>o.id==='changeJar'?confirmAction('変化の壺',label(t)+'を別の道具に変える。元には戻せません。','変化させる',()=>run(()=>use(o,t)),useAction):run(()=>use(o,t)))).join('')||para('対象になる持ち物がない。')),back);return
   }
-  if(k==='escape'||o.id==='escapeJar')return confirmAction('迷宮を出る','この冒険を終えて帰還します。','帰還する',()=>run(()=>use(o)),back);
+  if(k==='escape'||o.id==='escapeJar')return confirmAction('迷宮を出る',returns(s.mode)?'使った道具以外の全品と所持金を預けます。':'この迷宮からは持ち出せません。','帰還する',()=>run(()=>use(o)),back);
   run(()=>use(o))
  };
  show(label(o),()=>'<div class="hero">'+icon(k)+'<div>'+info(o)+(o.seal?'　継承効果　'+seals[o.seal][1]+'。':'')+(o.plus?'　強化＋'+o.plus:'')+'<small>'+categories[k]+'　'+(unknown(o)?'未識別':price(o)+' G')+'</small></div></div>'+
  (gearHint(o)?para('<b class="mint">'+gearHint(o)+'</b>'):'')+
- (o.pin?para('★ 保護中。売却・投棄・素材化・盗難を防ぐ。使用と帰還時の換金は通常通り。'):'')+
+ (o.pin?para('★ 保護中。売却・投棄・素材化・盗難を防ぐ。死亡・放棄では失う。'):'')+
  para('向き　'+aim+'　'+(enemy(trace(s.p,s.face,8).at(-1))&&seenMob(enemy(trace(s.p,s.face,8).at(-1)))?name(enemy(trace(s.p,s.face,8).at(-1))):''))+
- (!['throw','treasure'].includes(k)?pair(action(useText+(k==='staff'?' ・ '+aim:''),useAction,'yes',o.left===0)): '')+
+ (!['throw','treasure','material'].includes(k)?pair(action(useText+(k==='staff'?' ・ '+aim:''),useAction,'yes',o.left===0)): '')+
  (['staff','throw'].includes(k)&&(!o.pin||k==='staff')&&o.left!==0?pair(action(ready()?.uid===o.uid?'すぐ使う道具に登録中':'すぐ使う道具に登録',()=>assign(o),'',ready()?.uid===o.uid)):'')+
  pair(action('投げる ・ '+aim,()=>gear(o)||k==='treasure'?confirmAction('投げる',label(o)+'を投げます。命中すると失います。','投げる',()=>run(()=>toss(o)),back,true):run(()=>toss(o)),k==='throw'?'yes':'',o.pin),action('置く',()=>run(()=>drop(o)), '',!!(o.pin||item(s.p)||feature(s.p)||trap(s.p))))+
  pair(action('向きを選ぶ',()=>{close();aiming=true;hud()}),action('捨てる',()=>confirmAction('捨てる',label(o)+'を失います。','捨てる',()=>run(()=>{take(o,true);say('道具を手放した。');tick()}),back,true),'',o.pin))+
@@ -2419,10 +2908,10 @@ function skills(){
 function offers(){show('新しい灯をひとつ選ぶ',()=>para('この冒険が終わるまで加護が続く。')+s.offer.map(k=>choice('lamp',...gifts[k],()=>{close();chooseGift(k);refresh()})).join(''),null,true)}
 function shop(sell=false){
  show('旅商人　'+s.gold+' G',()=>pair(action('買う',()=>shop(false),sell?'':'yes'),action('売る',()=>shop(true),sell?'yes':''),action('合成',()=>smith(()=>shop(sell)), '',!s.smelts))+
- para(sell?'装備中・保護中の品は売れない。まとめた物は一括で売却。':'売買ではターンが進まない。')+
+ para(sell?'装備中・保護中・支給品は売れない。まとめた物は一括で売却。':'売買ではターンが進まない。')+
  (sell?s.bag:s.stock).map(o=>{
   let priceG=Math.ceil(price(o)*(sell?.6:1.35));
-  return rowItem(o,()=>confirmAction(label(o),info(o),priceG+' Gで'+(sell?'売る':'買う'),()=>{trade(o,!sell);refresh();shop(sell)},()=>shop(sell)),priceG+' G',sell?worn(o)||o.pin:s.gold<priceG||!fits(o))
+  return rowItem(o,()=>confirmAction(label(o),info(o),priceG+' Gで'+(sell?'売る':'買う'),()=>{trade(o,!sell);refresh();shop(sell)},()=>shop(sell)),priceG+' G',sell?worn(o)||o.pin||o.supply:s.gold<priceG||!fits(o))
  }).join(''))
 }
 function groundDialog(){
@@ -2438,16 +2927,18 @@ function groundDialog(){
  }
  if(a?.k==='forge')return smith(groundDialog,false);
  if(a?.k==='shop')return shop();
- if(a?.k==='home')return confirmAction('帰還の紋',s.mode==='trail'?'今回の冒険を終え、戦利品を預ける。装備は武器、盾、腕輪の順で一点だけ。前の預かり装備は更新される。':'今回の旅を終えます。この迷宮からは持ち出せません。','帰還する',()=>run(()=>finish('return','帰還の紋')));
+ if(a?.k==='home')return confirmAction('帰還の紋',returns(s.mode)?'全品を識別して預け、所持金を入金します。':'今回の旅を終えます。この迷宮からは持ち出せません。','帰還する',()=>run(()=>finish('return','帰還の紋')));
  if(a?.k==='spring')return show('水鏡の泉',()=>para('一度だけ願いが叶う。')+['HP全回復','灯を満たす','満腹度を50回復'].map((n,i)=>choice(['heart','lamp','food'][i],n,'',()=>run(()=>{if(i===0)heal(s.max);if(i===1)s.energy=6;if(i===2)feed(50);s.features.splice(s.features.indexOf(a),1);say('泉の水を飲んだ。');tick()}))).join(''));
  show('足元',()=>para('足元には何もない。')+pair(action('周りを調べる',()=>run(()=>{let n=0;for(let t of s.traps)if(near(t.p,s.p)){t.shown=true;n++}say(n?'罠が見つかった！':'罠は見当たらない。');tick()})),action('持ち物',inventory)))
 }
 function result(){
  if(practice)return drillMenu();
  let win=s.over==='clear',dead=s.over==='death';
- show(win?'踏破　灯が戻った':dead?'力尽きた…':'無事に帰還した',()=>'<div class="hero">'+icon(win?'lamp':dead?'herodown':'chest')+'<div><b>'+modes[s.mode][0]+'　B'+s.floor+'F</b><small>'+s.cause+'</small></div></div>'+
- (win?para('暗かった街の窓に、一つ、また一つと灯がともる。旅人を迎えたのは、焼きたてのパンの香りだった。'):dead?para('最後の記録　'+s.log.slice(-2).map(a=>a[0]).join(' ')):para(s.mode==='trail'?'預かり金 '+book.bank+' G。次の旅で受け取れる。':'挑戦の記録を残した。'))+
- summary()+action('もう一度挑む',()=>begin(s.mode,result),'yes')+pair(action('冒険を選ぶ',()=>adventures(result)),action('戦績',()=>records(result))),null,true)
+ show(win?'踏破　灯が戻った':dead?'力尽きた…':s.over==='abandon'?'冒険を放棄した':'無事に帰還した',()=>'<div class="hero">'+icon(win?'lamp':dead?'herodown':'chest')+'<div><b>'+modes[s.mode][0]+'　B'+s.floor+'F</b><small>'+s.cause+'</small></div></div>'+
+ (s.receipt?para('倉庫へ '+s.receipt.count+' 枠分を保管　銀行へ '+s.receipt.gold+' G 入金'):para(dead||s.over==='abandon'?'今回の所持品と所持金を失った。拠点の資産は無事だ。':'持ち出しなし。戦績を記録した。'))+
+ (s.loss?.length?para(s.loss.join('、')):'')+(s.receipt?.sp?para('＋'+s.receipt.sp+' SP　商店の限定品が更新されました。'):'')+
+ para('Lv '+s.lv+'　'+s.turn+' 手　討伐 '+s.kills+' 体')+
+ action('拠点へ',()=>{s.atBase=true;if(save())town()},'yes')+pair(action('もう一度挑む',()=>begin(s.mode,result)),action('戦績',()=>records(result))),null,true)
 }
 function faceDir(d){
  if(!dirs.includes(d))return;
@@ -2525,7 +3016,7 @@ function listen(){
  click('atk',()=>run(attack));click('bag',inventory);click('ground',groundDialog);click('skill',skills);click('quick',fastUse);
  click('log',historyDialog);click('menu',menu);click('map',mapDialog);
  click('close',()=>{if(!blocked&&!s.over&&!s.pending)close()});click('back',()=>backTo?.());
- click('content',e=>{if(padTouch)return;let b=e.target.closest('[data-c]');if(b&&!b.disabled)commands[+b.dataset.c]?.()});
+ click('content',e=>{if(padTouch)return;let b=e.target.closest('[data-c]');if(b&&!b.disabled&&b.isConnected){const cmd=commands[+b.dataset.c];if(cmd)cmd()}});
  click('veil',e=>{if(e.target===$('veil')&&!s.over&&!s.pending)close()});
  click('field',e=>{
   let r=field.getBoundingClientRect(),dx=Math.round(((e.clientX-r.left)*field.width/r.width-centerX)/T),dy=Math.round(((e.clientY-r.top)*field.height/r.height-centerY)/T);
@@ -2551,7 +3042,7 @@ function listen(){
   if(d!=null||cmd){e.preventDefault();stop();if(d!=null)direction(d,e.repeat);else if(!e.repeat)cmd()}
  });
  window.addEventListener('blur',stop);window.addEventListener('pagehide',stop);
- document.addEventListener('visibilitychange',()=>{stop();if(document.hidden){audio?.suspend()}else{resize();draw(performance.now())}});
+ document.addEventListener('visibilitychange',()=>{stop();if(document.hidden){audio?.suspend()}else{checkStorage();resize();draw(performance.now())}});
  $('game').oncontextmenu=e=>e.preventDefault()
 }
 function smith(back,shopMode=true){
@@ -2578,7 +3069,7 @@ const drills=[
 function spar(index,start=false){
  close();stop();aiming=false;flying=[];shake=0;
  course=index;let [title,guide,w,sh,staff,foes]=drills[index];
- newRun('trail',797);
+ newRun('trail',797);s.practice=true;
  let r=s.rooms[0],p=s.p;
  s.tiles.fill(0);s.zones.fill(0);s.seen.fill(0);
  for(let q of r.spots)s.zones[q]=s.tiles[q]=1;

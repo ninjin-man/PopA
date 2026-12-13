@@ -1,0 +1,91 @@
+// Run from the repository root. No browser storage is touched.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync('index.html','utf8').split('<script>')[1];
+const rules=src.split('// Sprite sheets')[0];
+const persistence=src.slice(src.indexOf('const storage='),src.indexOf("window.addEventListener('storage'"));
+const data=new Map();
+vm.runInNewContext(rules+persistence+`
+const practice=false,stop=()=>{},show=()=>{};
+const reset=()=>{blocked=false;book.base=freshBase();restock();book.bank=0;newRun('trail',44,false)};
+reset();
+let w=make('sword'),q=make('bronzeShield'),t=make('sleepStaff');
+Object.assign(w,{plus:4,seal:'spear',pin:true});t.left=2;
+[w,q,t,make('ore',3)].forEach(add);s.weapon=w.uid;s.shield=q.uid;s.gold=100002;
+finish('return','帰還の紋');finish('return','帰還の紋');
+assert.equal(book.bank,100002);assert.equal(stockpile().length,3);assert.equal(book.base.materials.ore,3);
+assert(save());load();assert.equal(stockpile().length,3);assert.equal(stockpile()[0].seal,'spear');
+assert(!transfer(-1,false));assert(!transfer(1.5,false));assert(transfer(1,false));assert(transfer(1,true));
+assert(!depart('deep',[2],0,true));assert(!depart('artisan',[3],0,false));assert(!depart('daily',[],1,true));
+assert(!depart('trail',[2,2],0,false));assert(depart('trail',[2,3],2,false));assert.equal(s.bag.length,2);
+assert.equal(s.bag[1].left,2);assert.equal(s.weapon,0);assert(save());
+add(make('emberSeed'));hurt(999,'test');assert(!s.over);hurt(999,'test');assert.equal(s.over,'death');
+assert.equal(stockpile().length,1);assert(stockpile()[0].pin);assert.equal(book.bank,100000);assert(save());
+reset();add(make('knockStaff'));s.bag[0].left=1;add(make('escapeJar'));use(s.bag[1]);
+assert.equal(stockpile().length,1);assert.equal(stockpile()[0].left,1);
+assert(depart('trail',[1],0,false));add(make('escape'));use(s.bag[1]);assert.equal(stockpile().length,1);
+for(let i=0;i<BASE.capacity;i++)shelve(make('sword'));
+assert.equal(book.base.overflow.length,1);assert(!depart('trail',stockpile().slice(0,17).map(o=>o.key),0,true));
+assert(depart('trail',stockpile().slice(0,16).map(o=>o.key),0,true));assert.equal(s.bag.length,20);
+assert.equal(book.base.overflow.length,0);finish('abandon','test');assert.equal(stockpile().length,BASE.capacity-15);
+reset();add(make('stone',2));add(make('stone',3));finish('clear','test');assert.equal(stockpile()[0].n,5);
+assert(save());let copy=JSON.parse(lastRaw);delete copy.book.base;copy.book.keepsake=w;copy.book.bank=77;copy.run.bag=[{...t,uid:1}];assert(decode(JSON.stringify(copy)));
+localStorage.setItem(storage,JSON.stringify(copy));load();assert.equal(stockpile().length,1);assert.equal(s.bag.length,0);assert(save());
+load();assert.equal(stockpile().length,1);assert.equal(book.bank,77);
+localStorage.setItem(storage,'{');load();assert(recovered);assert(save());assert.equal(stockpile().length,1);
+localStorage.setItem(storage,'other');assert(!save());assert(blocked);assert.equal(localStorage.getItem(storage),'other');
+localStorage.setItem(storage,lastRaw);blocked=false;const write=localStorage.setItem;
+localStorage.setItem=()=>{throw Error('quota')};assert(transfer(5,false));assert(!save());assert(blocked);
+localStorage.setItem=write;blocked=false;load();assert.equal(book.bank,77);
+console.log('Settlement, pack, migration, backup, storage failure and conflict OK');
+reset();finish('return','test');book.bank=50000;
+let h=book.base;
+assert(buyItem('sword',false));let sword=h.store[0];sword.pin=true;
+assert(!sellItem(sword));assert(upgrade(sword));assert(upgrade(sword));assert(upgrade(sword));
+let before=funds();assert(!upgrade(sword));assert.equal(funds(),before);
+assert(buyItem('ore',false));assert(upgrade(sword));assert.equal(sword.plus,4);assert(sword.pin);
+sword.pin=false;assert(sellItem(sword));assert(!sellItem(sword));assert(funds()<50000);
+h.materials.ore=3;assert(materialLock('ore',true));assert(!createItem('bronzeShield'));
+assert(materialLock('ore',false));assert(createItem('bronzeShield'));assert(!createItem('bronzeShield'));
+assert(h.store[0].ic);assert(!depart('artisan',[h.store[0].key],0,true));
+assert(depart('artisan',[h.store[0].key],0,false));assert.equal(s.bag.length,1);
+finish('return','test');assert(h.store[0].ic);
+while(h.store.length<BASE.capacity)shelve(make('sword'));
+h.materials.ore=1;assert(!createItem('potion'));assert.equal(h.materials.ore,1);
+before=funds();assert(!buyItem('sword',false));assert.equal(funds(),before);
+assert(learn('vigor'));assert(!learn('vigor'));h.sp=10;assert(learn('guard'));
+h.materials.manual=1;assert(learn('healing'));assert(!learn('resolve'));
+assert(toggleSkill('vigor'));assert(toggleSkill('healing'));assert(protect(['vigor','healing']));
+assert(!protect(['vigor']));assert(pray());assert(!pray());
+assert(depart('trail',[],0,false));assert.equal(s.max,28);finish('return','test');assert(h.learned.vigor.ward);
+assert(depart('trail',[],0,false));hurt(999,'test');finish('death','test');
+assert(!h.learned.vigor.ward);assert.equal(h.learned.vigor.life,2);
+assert(depart('trail',[],0,false));hurt(999,'test');assert.equal(h.learned.vigor.life,1);
+assert(mend('vigor'));assert.equal(h.learned.vigor.life,2);assert(!mend('vigor'));
+for(let i=0;i<2;i++){assert(depart('trail',[],0,false));hurt(999,'test')}
+assert(h.prayer);assert(h.history.includes('vigor'));assert(!h.learned.vigor);assert(learn('resolve'));
+assert.equal(h.learned.guard.life,2);assert(!learn('vigor',true));
+assert(buyItem('soul',false));assert(learn('vigor',true));assert(!learn('vigor',true));assert(save());
+reset();finish('return','test');h=book.base;book.bank=50000;
+book.codex=[];assert(!orderItem('windBlade'));remember('windBlade');assert(orderItem('windBlade'));
+let order=h.order;before=funds();assert(!orderItem('windBlade'));assert(!deliver(order.key,false));assert.equal(funds(),before);
+assert(depart('trail',[],0,false));s.floor=2;BASE.visit=1;BASE.early=1;floor();
+assert.equal(s.visit,order.key);assert(save());load();h=book.base;assert.equal(s.visit,order.key);
+assert(!deliver(order.key,true));s.gold=order.fee;for(let i=0;i<CAP;i++)add(make('sword'));
+assert(!deliver(order.key,true));assert.equal(s.gold,order.fee);assert(h.order);
+take(s.bag[0]);assert(deliver(order.key,true));assert.equal(s.gold,0);assert(!deliver(order.key,true));
+hurt(999,'test');assert(!h.order);assert.equal(stockpile().length,0);
+assert(orderItem('windBlade'));order=h.order;
+assert(depart('trail',[],0,false));hurt(999,'test');assert(h.order);
+for(let i=0;i<rate(order.id).days;i++){assert(depart('trail',[],0,false));s.floor=2;finish('return','test')}
+before=funds();assert(deliver(order.key,false));assert(!deliver(order.key,false));assert.equal(funds(),before);assert(save());
+for(const k of ['deep','daily','abyss']){
+ assert(depart(k,[],0,true));s.gold=99;finish('clear','test');assert.equal(funds(),before);assert.equal(stockpile().length,1)
+}
+for(const id of [...BASE.fixed,...BASE.random,...BASE.advanced,...Object.keys(BASE.rare)]){
+ assert(Number.isFinite(basePrice(id)));assert(resale(stockItem(id))<basePrice(id))
+}
+for(const [id,m] of Object.entries(BASE.recipes)){
+ assert(resale(stockItem(id))<Object.entries(m).reduce((sum,[mat,n])=>sum+basePrice(mat)*n,0))
+}
+console.log('Shops, IC, forge, skills, church, orders, delivery and mode limits OK');
+})();`,{crypto:require('node:crypto').webcrypto,console,assert,localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)}});

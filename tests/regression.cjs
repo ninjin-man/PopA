@@ -71,7 +71,7 @@ reset();let total=0;
 for(let id in itemDefs){
  reset();let i=make(id);add(i);let e=spawn(s.p+1,'tank');e.sleep=10;reveal();
  let t=make('ironSword');if(id.includes('identify')){t=make('poison');s.aliases.poison='青の草'}add(t);
- use(i,t);valid();if(!['treasure','money'].includes(itemDefs[id].kind))assert(s.turn||s.over,id);
+ use(i,t);valid();if(!['treasure','money','material'].includes(itemDefs[id].kind))assert(s.turn||s.over,id);
  reset();i=make(id);add(i);spawn(s.p+1,'rat');toss(i);valid();
  reset();i=make(id);add(i);drop(i);valid();assert.equal(item(s.p).id,id);pickup();assert.equal(s.bag.length,id==="coins"?0:1,id);total++
 }
