@@ -146,7 +146,7 @@ function autoPlay(seed,mode='trail',smart=true){
    let o=s.loot.filter(o=>worth(o)&&!tried.has(o.uid)&&together(s.p,o.p)&&s.bag.length<20).sort((a,b)=>dist(a.p,s.p)-dist(b.p,s.p))[0];
    if(o){dest=o.p;if(dest===s.p){tried.add(o.uid);pickup();return}}
   }
-  if(dest===s.p&&bossAlive())dest=s.mobs.find(o=>o.boss).p;
+  if(dest===s.exit&&bossAlive()&&(dest===s.p||dist(s.p,s.exit)===1))dest=s.mobs.find(o=>o.boss).p;
   let path=route(s.p,dest,false,true);
   if(path.length)return move(path[0]-s.p);
   if(nearest().length){let n=route(s.p,nearest()[0].p);if(n.length)return move(n[0]-s.p)}
@@ -279,4 +279,29 @@ let layouts=new Set();
 for(let j=1;j<100;j++){newRun('deep',j);s.floor=6;floor();layouts.add(s.layout)}
 assert.equal(layouts.size,4);
 console.log('All '+Object.keys(beasts).length+' enemy types, sight, lures, cooldowns, traps, gear protection, layouts and resume OK')
+`);
+
+check('Defence, scaling and boss recovery', `
+function sample(){
+ newRun('trail',797);s.mobs=[];s.bag=[];s.loot=[];s.traps=[];s.features=[];effects=[];s.face=1;return s.p
+}
+let p=sample(),e=spawn(p+1,'rat');e.atk=10;
+let seed=s.rnd,expected=Math.ceil((10+roll(2))*.6);s.rnd=seed;brace();assert.equal(s.hp,24-expected);assert(!s.braced);assert.equal(s.turn,1);
+tick();assert(s.hp<=8);
+p=sample();for(let i of [-1,1])spawn(p+i,'rat').atk=10;
+brace();assert(s.hp>=6&&s.hp<=8);
+p=sample();e=spawn(p+2,'flare');e.spell=[p];brace();assert.equal(s.hp,s.max-e.atk-4);
+p=sample();e=spawn(p+1,'king',true);s.energy=6;lamp('burst');assert.equal(e.steady,2);assert.equal(s.hp,24);
+lamp('burst');assert(e.spell.length);assert(e.steady===1);
+p=sample();let jar=make('potion');add(jar);s.max=200;s.hp=1;use(jar);assert.equal(s.hp,31);
+assert.equal(restore('herb'),18);assert.equal(bolt(),14);
+s.lv=99;assert.equal(throwBoost(make('stone')),6);assert.equal(throwBoost(make('bindingBall')),0);
+p=sample();e=spawn(p+1,'rat');e.hp=e.max=80;let n=strikePower(e);strike(e);assert(Math.abs(80-e.hp-n)<=1);
+assert(effects.some(v=>v.type==='slash'&&v.from===p&&v.p===p+1));
+hit(e,99);assert(effects.some(v=>v.type==='vanish'&&v.model==='rat'));
+newRun('trail',797);s.floor=5;floor();e=s.mobs.find(e=>e.boss);s.mobs=[e];
+let track=route(s.exit,s.home,false,true);e.p=track.find(p=>!room(p));assert(e.p);e.alert=0;
+for(let j=0;j<30&&!together(e.p,s.exit);j++)act(e);
+assert(together(e.p,s.exit));
+console.log('Brace, spell bypass, stun resistance, item caps, attack events and guardian return OK')
 `);
