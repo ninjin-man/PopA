@@ -112,6 +112,17 @@ small{font-weight:500;font-size:12px;color:var(--gray)}
  #actions button,#actions #bag,#actions #atk,#log{font-size:12px}#actions #quick img{width:16px}#charge i{width:6px;height:6px}#actions img{width:18px}#actions button{gap:2px}#charge{gap:3px}
  #veil{justify-items:center}#sheet{max-width:540px}#zone{font-size:14px}#head{gap:2px;padding-left:6px}#head button{width:34px}
 }
+
+#journey{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;font-size:14px;font-weight:700}
+#journey button{width:76px;flex:none}
+#distance{line-height:1.45;color:var(--sea)}
+.places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.places button{font-size:13px;padding:5px 1px;min-height:44px}
+.legend{margin:11px 0;display:flex;gap:4px 12px;flex-wrap:wrap;font-size:12px;color:#d9e2df}
+#stats span:first-child{color:#fce3a8;font-variant-numeric:tabular-nums}
+#pad button.aimdir{box-shadow:inset 0 0 0 2px #ffe3a0;color:var(--gold)}
+#fullmap{max-width:min(43dvh,100%);border:1px solid #52687a}
+@media(max-height:470px) and (orientation:landscape){#fullmap{max-width:45dvh}}
 </style>
 </head>
 <body>
@@ -294,10 +305,10 @@ const roll=n=>Math.floor(rng()*n),pick=a=>a[roll(a.length)],chance=n=>rng()<n,
  grid=()=>Array(N).fill(0),on=(p)=>s.tiles[p]===1,enemy=p=>s.mobs.find(e=>e.p===p),item=p=>s.loot.find(o=>o.p===p),
  trap=p=>s.traps.find(t=>t.p===p),feature=p=>s.features.find(t=>t.p===p),
  room=p=>s.zones[p],together=(p,q)=>!!room(p)&&room(p)===room(q),diag=d=>Math.abs(d)>1&&Math.abs(d)!==W,
- step=(p,d)=>on(p+d)&&(!diag(d)||(on(p+Math.sign(d)*W)&&on(p+(d-Math.sign(d)*W)))),
+ step=(p,d)=>dirs.includes(d)&&on(p+d)&&(!diag(d)||(on(p+Math.sign(d)*W)&&on(p+(d-Math.sign(d)*W)))),
  near=(p,q)=>dist(p,q)===1&&step(p,q-p),gift=k=>+s.gifts.includes(k),
  seenMob=e=>s.lit[e.p]&&(e.k!=='mist'||s.eye||dist(e.p,s.p)<=1||e.hp<e.max),
- canSee=p=>s.lit[p]&&(!enemy(p)||seenMob(enemy(p))),
+ mapped=e=>seenMob(e)||band('scout')&&(e.k!=='mist'||s.eye||e.hp<e.max),
  bossAlive=()=>s.mobs.some(e=>e.boss),name=e=>beasts[e.k][0],
  isFree=p=>on(p)&&p!==s.p&&!enemy(p)&&!item(p)&&!feature(p)&&!trap(p);
 function say(msg,tone=''){s.log.push([msg,tone,s.turn]);if(s.log.length>300)s.log.shift();signal=msg}
@@ -306,12 +317,13 @@ function trace(p,d,length=8){
  const line=[];for(let n=0;n<length&&step(p,d);n++){p+=d;line.push(p);if(enemy(p)||p===s.p)break}return line
 }
 function route(start,end,known=false,through=false){
- if(!on(end)||end===start)return [];
+ if(!on(end)||end===start||known&&!s.seen[end])return [];
  const prev=new Int16Array(N),q=[start];prev[start]=-1;
  for(let i=0;i<q.length;i++){
-  const p=q[i];for(const d of dirs){
+  const p=q[i];for(const d of [1,-1,W,-W,1-W,-1-W,1+W,W-1]){
    const t=p+d;if(prev[t]||!step(p,d))continue;
-   if(known&&(!s.seen[t]||trap(t)?.shown||(enemy(t)&&seenMob(enemy(t)))||(diag(d)&&(!s.seen[p+Math.sign(d)*W]||!s.seen[p+d-Math.sign(d)*W]))))continue;
+   if(known&&(!s.seen[t]||trap(t)?.shown||s.mobs.some(e=>(e.p===t&&mapped(e))||e.spell.includes(t))||(diag(d)&&(!s.seen[p+Math.sign(d)*W]||!s.seen[p+d-Math.sign(d)*W]))))continue;
+   if(known&&t!==end&&(item(t)||feature(t)))continue;
    if(!through&&t!==end&&!known&&enemy(t))continue;
    prev[t]=p;if(t===end){let out=[];for(let u=t;u!==start;u=prev[u])out.push(u);return out.reverse()}q.push(t)
   }
@@ -390,7 +402,7 @@ function floor(){
  const f=s.floor,span=s.end,chapter=span===99?33:span===30?10:span===9?3:5;
  s.biome=Math.min(4,Math.floor((f-1)*5/span));s.scale=span===15?Math.round(1+(f-1)*1.15):span===9?Math.ceil(f*1.4):Math.round(1+(f-1)*(span===30?.83:.4));
  s.boss=f%chapter===0?['bell','moon','king'][f/chapter-1]:'';
- Object.assign(s,{tiles:grid(),zones:grid(),seen:grid(),rooms:[],loot:[],mobs:[],features:[],traps:[],eye:false,secret:null,decoy:null,stock:[],local:0,pending:'',face:W,ambush:0});
+ Object.assign(s,{tiles:grid(),zones:grid(),seen:grid(),rooms:[],loot:[],mobs:[],features:[],traps:[],eye:false,secret:null,decoy:null,stock:[],local:0,locked:false,pending:'',face:W,ambush:0});
  makeRooms();s.salt=roll(65535);
  let home=s.rooms[0],last=s.rooms.at(-1),others=s.rooms.slice(1,-1);
  let spots=r=>r.spots.filter(isFree),free=r=>pick(spots(r)),all=()=>free(pick(s.rooms.slice(1)));
@@ -477,12 +489,12 @@ function strike(e){
  fx(e.p,'slash','',s.p);hit(e,n);for(const q of targets)hit(q,Math.ceil(n/2))
 }
 function attack(){
- let e=enemy(s.p+s.face);if(!e||!near(s.p,e.p))e=nearest().find(q=>near(s.p,q.p));
- if(!e&&hasSeal('spear'))e=enemy(trace(s.p,s.face,2).at(-1));
+ let e=enemy(trace(s.p,s.face,hasSeal('spear')?2:1).at(-1));
+ if(!e&&!s.locked)e=nearest().find(q=>near(s.p,q.p));
  if(e){s.face=dir(s.p,e.p);strike(e)}
  else{
   let p=s.p+s.face;fx(p,'slash','',s.p);
-  if(s.secret&&s.secret[0]===p){
+  if(!diag(s.face)&&s.secret&&s.secret[0]===p){
    let q=s.secret[1];s.tiles[p]=s.tiles[q]=1;s.loot.push({...make(randomId(true)),p:q});s.secret=null;say('石壁が崩れた。奥に何かある…','gold')
   }else{
    let t=trap(p);if(t&&near(s.p,p)){if(t.shown){s.traps.splice(s.traps.indexOf(t),1);say(marks[t.k]+'を壊した。')}else{t.shown=true;say(marks[t.k]+'を発見した！','gold')}}else say('空を切った。')
@@ -499,6 +511,7 @@ function land(){
  if(t){
   s.traps.splice(s.traps.indexOf(t),1);fx(s.p,'trap');say(marks[t.k]+'を踏んだ！','red');
   if(t.k==='spike')hurt(Math.ceil((4+Math.floor(s.scale/3))/(hasSeal('leatherShield')?2:1)),'針床');
+  if(s.over)return true;
   if(t.k==='pit'&&!s.boss){tick(true);if(!s.over)descend(true);return true}
   if(t.k==='warp')warpWho(s);
   if(t.k==='snare')feed(-12);
@@ -509,7 +522,8 @@ function land(){
  return false
 }
 function move(d){
- s.face=d;if(!step(s.p,d))return;
+ if(!dirs.includes(d))return;
+ s.face=d;s.locked=false;if(!step(s.p,d))return;
  let e=enemy(s.p+d);if(e)strike(e);
  else{
   let p=s.p;s.p+=d;fx(s.p,'walk','',p);
@@ -580,7 +594,7 @@ function act(e){
  const target=s.decoy?.p??s.p,d=dist(e.p,target),same=together(e.p,target),adj=near(e.p,target);
  if(e.spell.length){
   for(let q of e.spell)fx(q,'fire');
-  if(e.spell.includes(s.p)&&(together(e.p,s.p)||near(e.p,s.p))&&(!s.decoy||target!==s.p))harmBy(e,e.atk+4,true,true);
+  if(e.spell.includes(s.p)&&together(e.p,s.p)&&(!s.decoy||target!==s.p))harmBy(e,e.atk+4,true,true);
   e.spell=[];e.cd=3;return
  }
  if(same||adj||d===0){e.goal=target;e.alert=6}
@@ -616,14 +630,16 @@ function act(e){
  if(next&&next!==s.p&&!enemy(next)){fx(next,'walk','',e.p);e.p=next}
 }
 function tick(skip=false){
- if(s.over)return;
- s.turn++;s.local++;let cost=(eq('shield')?.id==='heavyShield'?2:1)*(band('curse')?2:1);
+ if(s.over||s.pending)return;
+ s.locked=false;s.turn++;s.local++;let cost=(eq('shield')?.id==='heavyShield'?2:1)*(band('curse')?2:1);
  if(s.turn%(band('hunger')?10:5)===0){feed(-cost);if(s.food===15||s.food===5)say('お腹が空いてきた…','red')}
  if(!s.food)hurt(1,'空腹');
+ if(s.over)return;
  if(!s.over&&!skip&&!(s.quick&&s.quick%2))for(let e of s.mobs.slice()){
   if(s.over)break;
   if(e.hp>0)act(e)
  }
+ if(s.over)return;
  if(s.decoy&&!--s.decoy.turns)s.decoy=null;
  if(s.power)s.power--;if(s.quick)s.quick--;
  if(!s.over&&s.local%70===0&&s.mobs.length<18){
@@ -704,7 +720,7 @@ function toss(o){
  if(d.effect==='confuse')e.sleep=3;
  if(o.id==='poison'||d.throwEffect==='poison'||d.throwEffect==='burn')e.poison=3;
  if(d.effect==='weak')e.atk=Math.max(1,e.atk-2);
- if(d.effect==='jump'&&!e.boss)warpWho(e);
+ if(d.effect==='jump'&&!e.boss){e.spell=[];warpWho(e)}
  if(o.id==='potion'||o.id==='herb'){e.hp=Math.min(e.max,e.hp+9);fx(e.p,'heal','+');say(name(e)+'が回復した。')}
  else hit(e,(d.throwDamage||d.attack||d.defense||(o.id==='stone'?3:1))+4*gift('star'),'magic');
  tick()
@@ -715,6 +731,7 @@ function cast(o){
  if(!e){say('その方向に届く敵がいない。');return}
  o.left--;fx(p,'beam','',s.p);say(baseName(o)+'を振った。');
  if(d==='damage')hit(e,14,'magic');
+ if(['knock','push','warp','swap'].includes(d))e.spell=[];
  if(d==='knock'||d==='push'){
   for(let n=0;n<(d==='knock'?5:2)&&step(e.p,s.face)&&!enemy(e.p+s.face);n++)e.p+=s.face;
   if(d==='knock')hit(e,3)
@@ -1187,7 +1204,7 @@ function scenery(c,f,x,y,t){
 }
 
 const field=$('field'),g=ctx(field),stage=$('stage'),urls={};
-let aiming=false,flying=[],frameTime=0,dirty=true,cache=canvas(),lamps=[],centerX,centerY,shake=0,camera={x:0,y:0};
+let planned=[],aiming=false,flying=[],frameTime=0,dirty=true,cache=canvas(),lamps=[],centerX,centerY,shake=0,camera={x:0,y:0};
 const icon=k=>'<img aria-hidden="true" alt="" src="'+(urls[k]??=atlas[k].toDataURL())+'">';
 function resize(){
  let w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;
@@ -1273,7 +1290,17 @@ function draw(t){
   let x=A(p),y=B(p);box(g,x-15,y-15,30,30,'#f7364866');g.strokeStyle='#ff836a';g.lineWidth=2;g.strokeRect(x-14,y-14,28,28);
   box(g,x-1,y+3,2,5,ivory);box(g,x-1,y+10,2,2,ivory)
  }
- if(aiming)for(let d of dirs)for(let p of trace(s.p,d,8)){if(!s.lit[p])break;box(g,A(p)-2,B(p)-2,4,4,d===s.face?'#fff496':'#bdf6e7b0')}
+ if(aiming||s.locked)for(let d of aiming?dirs:[s.face]){
+  for(let p=s.p,n=0;n<10&&step(p,d);n++){
+   p+=d;if(!s.lit[p])break;
+   let foe=enemy(p),visible=foe&&seenMob(foe);
+   if(visible){g.strokeStyle='#ffe977';g.lineWidth=2;g.strokeRect(A(p)-15,B(p)-15,30,30);break}
+   box(g,A(p)-2,B(p)-2,4,4,d===s.face?'#fff496':'#bdf6e7b0')
+  }
+ }
+ if(planned.length)for(let p of planned)if(s.seen[p]){
+   box(g,A(p)-3,B(p)-3,6,6,ink);box(g,A(p)-2,B(p)-2,4,4,'#90ffe5')
+ }
  for(let o of s.loot)if(s.seen[o.p]){
   let x=A(o.p),y=B(o.p);g.globalAlpha=s.lit[o.p]?1:.5;shadow(g,x,y+8,15);glow(g,x,y,16,'#ffdc6666');
   stamp(g,kind(o),x,y-2,24);
@@ -1282,7 +1309,7 @@ function draw(t){
  }
  let actors=s.mobs.filter(seenMob).concat(s).sort((a,b)=>Y(a.p)-Y(b.p));
  if(s.decoy){g.globalAlpha=.54;stamp(g,'herodown',A(s.decoy.p),B(s.decoy.p)-4);g.globalAlpha=1;glow(g,A(s.decoy.p),B(s.decoy.p),22,'#89efff66')}
- if(aiming||s.turn>0){
+ if(aiming||s.locked||s.turn>0){
   let dx=s.face-(diag(s.face)||Math.abs(s.face)===W?Math.sign(s.face)*W:0),dy=Math.round(s.face/W);
   g.save();g.translate(centerX+dx*17,centerY+dy*17);g.rotate(Math.atan2(dy,dx));
   for(let i=0;i<=5;i++)box(g,5-i,-i,1,1+2*i,ink);
@@ -1331,7 +1358,7 @@ function draw(t){
 }
 function mapOn(c,scale=3){
  let scout=band('scout'),mini=scale===3,x0=W,y0=H,x1=0,y1=0;
- for(let p=0;p<N;p++)if(s.seen[p]&&on(p)||scout&&enemy(p)){x0=Math.min(x0,X(p));x1=Math.max(x1,X(p));y0=Math.min(y0,Y(p));y1=Math.max(y1,Y(p))}
+ for(let p=0;p<N;p++)if(s.seen[p]&&on(p)||scout&&enemy(p)&&mapped(enemy(p))){x0=Math.min(x0,X(p));x1=Math.max(x1,X(p));y0=Math.min(y0,Y(p));y1=Math.max(y1,Y(p))}
  let span=Math.max(mini?23:16,x1-x0+5,y1-y0+5);
  x0=Math.floor((x1+x0-span+1)/2);y0=Math.floor((y1+y0-span+1)/2);
  c.canvas.width=c.canvas.height=span*scale;
@@ -1340,8 +1367,21 @@ function mapOn(c,scale=3){
  for(let t of s.traps)if(t.shown)dot(t.p,'#dc7dfe');
  for(let f of s.features)if(s.seen[f.p])dot(f.p,({home:'#92ffc2',exit:'white',shop:'#ffa74e',forge:'#ffa74e',spring:'#5fcdff'})[f.k],1);
  for(let o of s.loot)if(s.seen[o.p])dot(o.p,'#ffe269');
- for(let e of s.mobs)if(seenMob(e)||band('scout')&&e.k!=='mist')dot(e.p,'#ff544f',1);
- dot(s.p,ink,2);dot(s.p,'#6affff',1);return {x0,y0,span}
+ for(let e of s.mobs)if(mapped(e))dot(e.p,'#ff544f',1);
+ dot(s.p,ink,2);dot(s.p,'#6affff',1);
+ if(!mini){
+  const mark=(p,col,form)=>{
+   let x=(X(p)-x0+.5)*scale,y=(Y(p)-y0+.5)*scale;
+   c.beginPath();
+   if(form==='round')c.arc(x,y,5.7,0,Math.PI*2);
+   else{c.moveTo(x,y-8);c.lineTo(x+8,y);c.lineTo(x,y+8);c.lineTo(x-8,y);c.closePath()}
+   c.lineWidth=2;c.strokeStyle=ink;c.stroke();c.fillStyle=col;c.fill()
+  };
+  for(let e of s.mobs)if(mapped(e))mark(e.p,'#ff7061','round');
+  if(s.seen[s.exit]){let p=s.exit;dot(p,ivory);for(let i=0;i<3;i++)box(c,(X(p)-x0)*scale+2+i,(Y(p)-y0)*scale+2+3*i,8-i*2,2,ink)}
+  mark(s.p,'#68fff0','diamond')
+ }
+ return {x0,y0,span}
 }
 function animate(t){
  if(t-frameTime>=(book.motion&&(flying.length||shake>t)?14:book.motion?80:300)||dirty){draw(t);frameTime=t}
@@ -1404,19 +1444,21 @@ function hud(){
  btn('life',icon('heart')+s.hp+'<small> / '+s.max+'</small>');
  btn('sat',icon('food')+s.food+'<small>%</small>');
  for(let [id,n] of [['exp',s.xp/need()],['hp',s.hp/s.max],['food',s.food/100]])$(id).style.width=Math.min(100,100*n)+'%';
- btn('stats',[s.power?'力 '+s.power:'',s.guard?'守 '+s.guard:'',s.quick?'速 '+s.quick:'',s.eye?'見通し':'',s.decoy?'残像 '+s.decoy.turns:'',muteSave?'保存不可':''].filter(Boolean).map(t=>'<span>'+t+'</span>').join(''));
+ btn('stats',[s.turn+' 手',s.locked?'狙い　'+keys[dirs.indexOf(s.face)]:'',s.power?'力 '+s.power:'',s.guard?'守 '+s.guard:'',s.quick?'速 '+s.quick:'',s.eye?'見通し':'',s.decoy?'残像 '+s.decoy.turns:'',muteSave?'保存不可':''].filter(Boolean).map(t=>'<span>'+t+'</span>').join(''));
  btn('log',s.log.slice(-2).map(([msg,tone])=>'<div class="'+tone+'">'+msg+'</div>').join(''));
  btn('ground',icon(feature(s.p)?.k==='exit'?'exit':'boot')+groundText());$('ground').classList.toggle('on',groundText()!=='足元'&&groundText()!=='帰還');
+ for(let b of $('pad').children)b.classList.toggle('aimdir',(s.locked||aiming)&&+b.dataset.d===s.face);
  btn('face',icon('eye')+(aiming?'取消':'向き'));$('face').classList.toggle('on',aiming);
  const quick=ready();
  $('quick').setAttribute('aria-label',quick?'登録道具 '+label(quick):'道具を登録');
  btn('quick',quick?icon(kind(quick))+'<span>'+(kind(quick)==='staff'?'杖':'×')+'</span>'+(quick.left??quick.n):'＋登録');
  btn('skill','<span>'+icon('lamp')+'灯術</span><span id="charge">'+Array.from({length:6},(_,i)=>'<i class="'+(s.energy>i?'full':'')+'"></i>').join('')+'</span>');
  $('mini').hidden=!book.mini;if(book.mini)mapOn(ctx($('mini')));
- btn('hint',aiming?'方向を選ぶと、その場で向きを変えます':auto?'移動中　タップで停止':s.mobs.some(e=>e.spell.includes(s.p))?'予告範囲内　赤い床から離れよう':'')
+ btn('hint',aiming?'方向を選ぶと、その場で向きを変えます':auto?'あと '+planned.length+' 歩　タップで停止':s.mobs.some(e=>e.spell.includes(s.p))?'予告範囲内　赤い床から離れよう':'')
 }
 function refresh(){hud();renderFX();save();if(s.over)result();else if(s.pending==='gift')offers()}
-function stop(){clearTimeout(hold);hold=0;clearTimeout(auto);auto=0;document.querySelector('.held')?.classList.remove('held');if(!aiming&&$('hint').textContent.includes('移動中'))btn('hint','')}
+function corridorChoice(){return !room(s.p)&&card.filter(d=>on(s.p+d)).length>2}
+function stop(){if(planned.length){planned=[];dirty=true}clearTimeout(hold);hold=0;clearTimeout(auto);auto=0;document.querySelector('.held')?.classList.remove('held');if(!aiming&&$('hint').textContent.includes('タップで停止'))btn('hint','')}
 function close(){dialog=false;$('veil').hidden=true;backTo=null}
 function run(fn){
  if(s.over||s.pending)return;
@@ -1477,8 +1519,8 @@ function historyDialog(){
 function help(){
  show('遊び方',()=>sub('灯を探す旅')+para('各階の階段に乗り「階段」を押す。守り手のいる階では倒してから先へ。最後の祭壇で灯を取り戻せば踏破。')+
  sub('一歩ずつ進む')+para('8方向で移動。敵にぶつかるか「攻撃」で隣の敵を狙う。壁への移動、地図、メニュー、向きの変更では時間が進まない。「足踏み」で敵を引き寄せられる。')+
- sub('狙いをつける')+para('「向き」を押してから方向キーか画面上の敵をタップ。右下の登録ボタンから正面の敵にすぐ投げ物や杖を使える。最初は投げ石。持ち物から登録する品を変えられる。斜めの壁の角は越せない。敵がいない時に攻撃すると正面の罠を探し、もう一度で壊す。')+
- sub('長押しと地図')+para('長押しで直進。見えている床をタップすると探索済みの経路を自動で歩く。もう一度触れると停止。地図でも移動先を指定できる。')+
+ sub('狙いをつける')+para('「向き」を押してから方向キーか画面上の敵をタップ。次の攻撃は指定した方向だけを狙う。右下の登録ボタンから正面の敵にすぐ投げ物や杖を使える。最初は投げ石。持ち物から登録する品を変えられる。斜めの壁の角は越せない。敵がいない時に攻撃すると正面の罠を探し、もう一度で壊す。')+
+ sub('長押しと地図')+para('長押しで直進。見えている床をタップすると探索済みの経路を自動で歩く。もう一度触れると停止。地図では行き先を選び、経路と歩数を確認して「歩く」。敵を新しく発見すると止まる。')+
  sub('灯術と回復')+para('敵を倒すと灯が1個たまる。満腹なら安全な場所を3歩でHPが1戻る。満腹度は通常5手で1減り、0だと毎手ダメージ。草は満腹度も3回復する。赤い予告からは次の一手で離れよう。守り手は長い眠りや転移に強い。')+
  sub('継ぎ火の合成')+para('旅商人や炉で一度だけ合成できる。装備中の武器・盾に同じ種類の品を重ねよう。素材の強化値に加えて＋1。特殊な素材なら効果も一つ継承できる。')+sub('帰還と保存')+para('各階の出発地点に立つと帰還できる。通常の迷宮なら装備していない品は換金し、装備を武器・盾・腕輪の優先順で一点預けられる。帰還した装備で前の預かり装備を更新する。敗北すると今回の持ち物を失う。')+
  para('自動保存はこのブラウザだけに残る。サイトデータの消去やプライベートブラウズに注意。'),menu)
@@ -1489,13 +1531,45 @@ function catalog(tab='mobs',cat='weapon'){
  '<div class="split">'+Object.entries(categories).map(([k,n])=>action(n,()=>catalog(tab,k),cat===k?'yes':'')).join('')+'</div>'+group(cat).map(id=>'<div class="row">'+icon(cat)+'<span class="'+(book.codex.includes(id)?'gold':'')+'">'+itemDefs[id].name+'<small>'+itemDefs[id].desc+'</small></span></div>').join('')),menu)
 }
 function mapDialog(){
- show('全体地図　B'+s.floor+'F',()=>'<canvas id="fullmap" width="'+W*7+'" height="'+H*7+'"></canvas>'+para('<span style="color:#67ffff">■ 自分</span>　<span class="red">■ 敵</span>　<span class="gold">■ 道具</span>　■ 階段<br><span class="mint">■ 帰還口</span>　<span style="color:#dc7dfe">■ 罠</span>　<span style="color:#ffa74e">■ 商人・炉</span>')+
- '<small>探索済みの床をタップすると、そこまで移動。</small>'+
- (s.seen[s.exit]?pair(action('階段へ歩く',()=>walkTo(s.exit),'yes')):'')+
+ let goal=null,parts=[],travel;
+ const destName=p=>({exit:s.floor===s.end?'祭壇':'階段',home:'帰還口',spring:'泉',forge:'継ぎ火の炉',shop:'旅商人'})[feature(p)?.k]||(item(p)?label(item(p)):'指定した床');
+ const places=s.features.filter(f=>s.seen[f.p]&&f.p!==s.p);
+ show('全体地図　B'+s.floor+'F',()=>'<canvas id="fullmap" aria-label="探索済みの床を選んで経路を確認"></canvas>'+
+ '<div id="journey"><span id="distance" role="status">行き先を地図から選択</span>'+
+ action('歩く',()=>{if(goal!==null&&parts.length)walkTo(goal)},'yes',true)+'</div>'+
+ (places.length?'<div class="places">'+places.map(f=>action(destName(f.p),()=>select(f.p))).join('')+'</div>':'')+
+ '<div class="legend"><b style="color:#67ffff">◆ 自分</b><b class="red">● 敵</b><b class="gold">■ 道具</b><b>▤ 階段</b><b class="mint">■ 帰還口</b><b style="color:#dc7dfe">■ 罠</b><b style="color:#ffa74e">■ 商人・炉</b><b style="color:#5fcdff">■ 泉</b></div>'+
  nearest().map(e=>choice(e.k,name(e)+'　HP '+e.hp+'/'+e.max,beasts[e.k][4],()=>faceDir(dir(s.p,e.p)),'向く')).join(''));
- let m=$('fullmap'),{x0,y0,span}=mapOn(ctx(m),7);m.onclick=e=>{
-  let r=m.getBoundingClientRect(),col=x0+Math.floor((e.clientX-r.left)/r.width*span),row=y0+Math.floor((e.clientY-r.top)/r.height*span),p=pos(col,row);if(col<0||col>=W||row<0||row>=H)return;
-  if(on(p)&&s.seen[p])walkTo(p)
+ const m=$('fullmap'),c=ctx(m),scale=12,{x0,y0,span}=mapOn(c,scale);
+ travel=$('journey').querySelector('button');
+ function select(p){
+  goal=p;parts=[];travel.disabled=true;
+  mapOn(c,scale);
+  const x=q=>(X(q)-x0+.5)*scale,y=q=>(Y(q)-y0+.5)*scale;
+  let msg='',a=enemy(p);
+  if(!s.seen[p]||!on(p))msg='探索済みの床を選ぼう';
+  else if(s.p===p)msg='現在地　'+(feature(p)?destName(p):'ここにいる');
+  else if(trap(p)?.shown)msg=marks[trap(p).k]+'がある';
+  else if(a&&mapped(a))msg=name(a)+'がいる';
+  else if(hazard())msg='敵が近い。手動で移動しよう';
+  else if(!s.food)msg='空腹のため自動移動できない';
+  else{
+   parts=route(s.p,p,true);
+   if(!parts.length)msg='安全な経路が見つからない';
+   else{
+    msg=destName(p)+'まで '+parts.length+'歩';
+    travel.disabled=false;
+    c.beginPath();c.moveTo(x(s.p),y(s.p));for(let q of parts)c.lineTo(x(q),y(q));
+    c.lineWidth=6;c.strokeStyle='#182735';c.stroke();c.lineWidth=3;c.strokeStyle='#aefbdb';c.stroke();
+    for(let q of parts.slice(0,-1))box(c,x(q)-2,y(q)-2,4,4,ivory)
+   }
+  }
+  if(on(p)&&s.seen[p]){c.strokeStyle=travel.disabled?'#ff9278':'#ffe389';c.lineWidth=3;c.strokeRect(x(p)-9,y(p)-9,18,18)}
+  $('distance').textContent=msg
+ }
+ m.onclick=e=>{
+  let r=m.getBoundingClientRect(),col=x0+Math.floor((e.clientX-r.left)/r.width*span),row=y0+Math.floor((e.clientY-r.top)/r.height*span);
+  if(col>=0&&col<W&&row>=0&&row<H)select(pos(col,row))
  }
 }
 const info=o=>unknown(o)?'正体不明。使うか識別すると、同じ名の品も判明する。':itemDefs[o.id].desc;
@@ -1581,57 +1655,70 @@ function result(){
  summary()+action('もう一度挑む',()=>begin(s.mode,result),'yes')+pair(action('冒険を選ぶ',()=>adventures(result)),action('戦績',()=>records(result))),null,true)
 }
 function faceDir(d){
- if(!d)return;
- close();aiming=false;s.face=d;say(keys[dirs.indexOf(d)]+'を向いた。');refresh()
+ if(!dirs.includes(d))return;
+ close();aiming=false;s.face=d;s.locked=true;say(keys[dirs.indexOf(d)]+'を向いた。');refresh()
 }
-function safeStep(d){
+function safeStep(d,last=false){
  const next=s.p+d;
- return !s.over&&!dialog&&!s.pending&&!hazard()&&s.food>0&&step(s.p,d)&&!enemy(next)&&!trap(next)?.shown&&!item(next)&&!feature(next)&&!s.mobs.some(e=>e.spell.includes(next))
+ return !s.over&&!dialog&&!s.pending&&!hazard()&&s.food>0&&step(s.p,d)&&!enemy(next)&&!trap(next)?.shown&&(last||!item(next)&&!feature(next))&&!s.mobs.some(e=>e.spell.includes(next))
+}
+function stopReason(before,foes){
+ if(dialog||s.over||s.floor!==before||signal||hazard()||!s.food)return true;
+ if(nearest().some(e=>!foes.has(e.uid))){say('敵を発見。移動を止めた。','gold');hud();return true}
+ return false
 }
 function walkTo(p){
  stop();close();aiming=false;
  if(p===s.p){groundDialog();return}
- let path=route(s.p,p,true);
- if(!path.length||hazard()){say(hazard()?'近くに敵がいる。手動で移動しよう。':'探索済みの道からは行けない。');hud();return}
+ planned=route(s.p,p,true);
+ if(!planned.length||hazard()||!s.food){planned=[];say(!s.food?'空腹のため自動移動できない。':hazard()?'近くに敵がいる。手動で移動しよう。':'探索済みの安全な道がない。');hud();return}
  const advance=()=>{
-  auto=0;let next=path.shift(),d=next-s.p;
-  if(!next||(!safeStep(d)&&(path.length||hazard()||!s.food||enemy(next)||trap(next)?.shown||s.mobs.some(e=>e.spell.includes(next))))){stop();return}
-  let floor=s.floor;run(()=>move(d));
-  if(s.p!==next||s.floor!==floor||signal||dialog||hazard()||!path.length)return;
+  auto=0;const next=planned.shift(),d=next-s.p;
+  if(!next||!safeStep(d,!planned.length)){stop();return}
+  let before=s.floor,foes=new Set(nearest().map(e=>e.uid));run(()=>move(d));
+  if(s.p!==next||stopReason(before,foes)||!planned.length){stop();return}
   auto=setTimeout(advance,book.speed);hud()
  };advance()
 }
 function direction(d,repeat=false){
  if(dialog||s.over)return;
- if(aiming){if(d)faceDir(d);else{aiming=false;hud()}return}
+ if(aiming){if(d)faceDir(d);else{aiming=false;hud();dirty=true}return}
  if(repeat&&!safeStep(d))return;
  run(()=>d?move(d):tick())
 }
 function listen(){
+ let active=null,cancelTap=false;const secondary=new Set();
  document.addEventListener('pointerdown',e=>{
-  padTouch=!!e.target.closest("#pad");unlock();
-  if(auto){stop();e.preventDefault();e.stopImmediatePropagation();let cancel=ev=>{ev.preventDefault();ev.stopImmediatePropagation();document.removeEventListener('click',cancel,true)};document.addEventListener('click',cancel,true);setTimeout(()=>document.removeEventListener('click',cancel,true),350)}
+  if(!e.isPrimary){secondary.add(e.pointerId);e.preventDefault();e.stopImmediatePropagation();return}
+  secondary.delete(e.pointerId);cancelTap=!!auto;padTouch=!!e.target.closest('#pad');unlock();
+  if(auto){stop();e.preventDefault();e.stopImmediatePropagation()}
+ },true);
+ document.addEventListener('pointercancel',e=>secondary.delete(e.pointerId),true);
+ document.addEventListener('click',e=>{
+  if(cancelTap||secondary.delete(e.pointerId)||padTouch&&!e.target.closest('#pad')){
+   cancelTap=false;e.preventDefault();e.stopImmediatePropagation()
+  }
  },true);
  for(let b of $('pad').querySelectorAll('button')){
   const d=Number(b.dataset.d);
   b.onpointerdown=e=>{
    if(e.button!==0||!e.isPrimary||dialog)return;
-   e.preventDefault();stop();b.setPointerCapture?.(e.pointerId);
-   const face=aiming,from=s.p,f=s.floor;
+   e.preventDefault();stop();active=e.pointerId;b.setPointerCapture?.(active);
+   const face=aiming,from=s.p,f=s.floor,foes=new Set(nearest().map(e=>e.uid));
    direction(d);
-   if(face||!d||s.p!==from+d||f!==s.floor||dialog||hazard()||signal)return;
+   if(face||!d||s.p!==from+d||stopReason(f,foes))return;
    b.classList.add('held');
    const again=()=>{
     if(!safeStep(d)){stop();return}
-    let before=s.floor;direction(d,true);
-    if(signal||s.floor!==before||hazard()||dialog){stop();return}
+    let before=s.floor,foes=new Set(nearest().map(e=>e.uid));direction(d,true);
+    if(stopReason(before,foes)||corridorChoice()){stop();return}
     hold=setTimeout(again,book.speed)
    };
-   hold=setTimeout(again,500)
+   if(!corridorChoice())hold=setTimeout(again,500);else stop()
   };
-  b.onpointermove=e=>{let r=b.getBoundingClientRect();if(e.clientX<r.left-5||e.clientX>r.right+5||e.clientY<r.top-5||e.clientY>r.bottom+5)stop()};
+  b.onpointermove=e=>{if(active!==e.pointerId||!hold)return;let r=b.getBoundingClientRect();if(e.clientX<r.left-5||e.clientX>r.right+5||e.clientY<r.top-5||e.clientY>r.bottom+5)stop()};
   b.onclick=e=>{if(e.detail===0&&!padTouch)direction(d)};
-  for(let ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,stop)
+  for(let ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{if(e.pointerId===active){active=null;stop()}})
  }
  click('face',()=>{aiming=!aiming;hud();dirty=true});
  click('atk',()=>run(attack));click('bag',inventory);click('ground',groundDialog);click('skill',skills);click('quick',fastUse);
@@ -1641,7 +1728,12 @@ function listen(){
  click('veil',e=>{if(e.target===$('veil')&&!s.over&&!s.pending)close()});
  click('field',e=>{
   let r=field.getBoundingClientRect(),dx=Math.round(((e.clientX-r.left)*field.width/r.width-centerX)/T),dy=Math.round(((e.clientY-r.top)*field.height/r.height-centerY)/T);
-  if(aiming){faceDir(pos(Math.sign(dx),Math.sign(dy)));return}
+  if(aiming){
+   if(!dx&&!dy){aiming=false;hud();dirty=true;return}
+   const angle=Math.round(Math.atan2(dy,dx)*4/Math.PI);
+   faceDir([1,W+1,W,W-1,-1,-W-1,-W,1-W][(angle+8)%8]);return
+  }
+  if(X(s.p)+dx<0||X(s.p)+dx>=W||Y(s.p)+dy<0||Y(s.p)+dy>=H)return
   let p=s.p+pos(dx,dy);
   if(Math.max(Math.abs(dx),Math.abs(dy))===1){direction(p-s.p);return}
   let a=enemy(p);
@@ -1649,7 +1741,7 @@ function listen(){
   if(s.seen[p]&&on(p))walkTo(p)
  });
  document.addEventListener('keydown',e=>{
-   padTouch=false;if(e.ctrlKey||e.metaKey||e.altKey)return;
+   padTouch=false;cancelTap=false;if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key==='Escape'){stop();if(backTo)backTo();else if(!s.over&&!s.pending)close();return}
   if(dialog)return;
   const d={ArrowUp:-W,ArrowLeft:-1,ArrowRight:1,ArrowDown:W,w:-W,a:-1,s:W,d:1,q:-W-1,e:-W+1,z:W-1,c:W+1,'.':0}[e.key];
