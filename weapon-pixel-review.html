@@ -1,0 +1,391 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三振りの剣 ｜ PopA 試作室</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#0b101d;color:#f8efd9;font:14px/1.5 system-ui;max-width:490px;padding:18px 10px 40px}
+header{padding:0 5px}small,b{color:#efca81;letter-spacing:.1em}h1{margin:2px 0 6px;font: bold 25px serif}p{margin:0;color:#bbc6d8;font-size:13px}
+nav{display:flex;gap:5px;background:#0b101df7;padding:9px 0;position:sticky;top:0;z-index:1}
+button{font:inherit;color:#dbe3ec;flex:1;background:#192335;border:1px solid #35455f;border-radius:7px;min-height:44px;padding:0}
+[aria-pressed=true]{background:#f1d397;color:#231a17;border-color:#fff0c7;font-weight:bold}
+section{background:#151e2f;border:1px solid #354359;border-radius:12px;margin-bottom:14px;padding:12px 8px}
+h2{font-size:17px;margin:0 4px 10px}h2 b{font:15px Georgia;margin-right:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:center}
+figure{margin:0;background:#0e1523;padding:6px 0;border-radius:7px;color:#b9c4db;font-size:12px}
+figure+figure{background:#212f43;color:#ffe0a3}
+canvas{display:block;image-rendering:pixelated;margin:4px auto}
+.pair{display:flex;justify-content:space-evenly;align-items:end}
+.pair div{flex:1}section p{margin:10px 4px 0}
+</style>
+<header><small>PopA　 /　 WEAPON STUDY　01</small><h1>三振りの剣</h1><p>左は本編、右は試作。下段はゲーム内の表示サイズを再現した静止画です。</p></header>
+<aside style="display:flex;justify-content:space-evenly;text-align:center;margin-top:12px;color:#efca81;font-size:12px"></aside>
+<nav><button>原寸</button><button>2倍</button><button>4倍</button><button>左右反転</button></nav>
+<main></main><p>上段は32×32基準。床24・持ち物28・装備17・通常攻撃22px。左右反転で構えの向きも変わります。本編やセーブには影響しません。</p>
+<script>
+'use strict';
+// PopA 4185e1f · rendering subset only. No game loop or storage.
+// Sprite sheets are drawn from pixel rows once. The original grid is never filtered.
+const $=id=>document.getElementById(id),T=32,atlas={},canvas=(w=32,h=w)=>{let a=document.createElement('canvas');a.width=w;a.height=h;return a},
+ ctx=a=>a.getContext('2d'),ink='#100f21',ivory='#fff1bd';
+function box(c,x,y,w,h,col){c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),w,h)}
+function rows(c,str,pal,x=0,y=0,flip=false){
+ const data=str.trim().split(/\s+/),width=Math.max(...data.map(r=>r.length));
+ data.forEach((r,j)=>[...r].forEach((v,i)=>{if(pal[v])box(c,x+(flip?width-i-1:i),y+j,1,1,pal[v])}))
+}
+function spr(k,data,pal={},size=32,y=0,symmetric=false){
+ let a=atlas[k]=canvas(size),r=data.trim().split(/\s+/);
+ if(symmetric)r=r.map(q=>q+[...q].reverse().join(''));
+ rows(ctx(a),r.join(' '),{...P,...pal},Math.floor((size-Math.max(...r.map(v=>v.length)))/2),Math.floor((size-r.length)/2)+y)
+}
+const P={x:ink,k:'#281932',b:'#413454',v:'#675882',l:'#9993b7',s:'#ccd4db',w:'#fffbdf',a:'#a36043',t:'#efae72',f:'#ffdf9e',
+ d:'#732540',r:'#c13739',o:'#f36a32',g:'#f1ae39',y:'#ffe783',m:'#173644',u:'#176278',h:'#20a3a6',c:'#65f0cc',j:'#c2ffed',
+ z:'#244138',n:'#448052',p:'#91c552',e:'#e2ed76'};
+// The traveller. Front, rear, profile and two three-quarter views; mirror right-facing poses.
+const travelerPal={...P,w:'#fffad8',s:'#d5edee',l:'#91bcd2',b:'#47618b',v:'#31345e',d:'#8b2034',r:'#db3430',o:'#ff7941',m:'#143450',u:'#116175',h:'#24998d',c:'#72e8b4',f:'#ffe3a3'};
+const hair=[
+'.........xx........',
+'......xxxswxx..x...',
+'....xxswwwwwsxxsx..',
+'...xswwwsswwwwwsx..',
+'..xwwsswwwwsswwwsx.',
+'.xwwswwwswwwwsswsx.',
+'.xswwslwwsllswsslsx',
+'xswsllssslbllsllslx',
+'xssllslblbvlblslblx',
+'xlslbsbvblbvbbblbvx'
+];
+const faces={
+ down:'xblbbaaaabaaaabblbx xbbaaxxatttaxxabbvx .xbafxwfffffxwfavx. .xatfxxfffffxxftax. ..xatttffafftttax.. ...xaatffffffaax... .....xaaaaaaax.....',
+ diag:'xblbaaaabaaaablbbvx xbbaxxatttxxablbvvx .xafxwffffxwfablvx. .xtfxxffffxxftabax. ..xttfaffftttaaax.. ...xatfffffaaxxx... ....xxaaaaaxx......',
+ side:'xblbaaabbllbbllbbvx xbaaxxtabbbblblbvvx .xafxwftabvvvbbvvx. .xtfxxffaatabvvvx.. .xatttfftiaavvvx... ..xaaffffaxbvvx.... ....xaaaaxxxxx.....'.replace('i','a'),
+ back:'xblslssllblsslbllbx xblblsllbblblblbbvx .xblbllbvbbvbbvbvx. .xabbvbvvbvbbvvvx.. ..xtaavbbvvvvvvx... ...xatxvvvvvvxx.... ....xxxxxxxxx......',
+ up:'xblslllbbllblllbbvx xblbllblbllbblblbvx .xbblbbvbbbbvbbvvx. .xvvbbvvbbvvbbvvvx. ..xvvvvvvvvvvvvvx.. ...xxvvvvvvvvvxx... .....xxxxxxxxx.....'
+};
+const jacket='...xxorroorrxx... ..xchdrrrrrddhx.. .xchumddgydmuhhx. .xhumbuchhumbuhx. .xumxgubhuugxmux. .xbtxaaaGyagxtbx. .xttxuhuummuxttx. ..xxchuummmuhxx.. ..xhumvxxvvmuhx.. .xummvx..xvvmmux. .xmmxx....xxxmmx. ..xx.........xx..'.replace('G','y');
+const rucksack='...xxorroorrxx... ..xchdrrrrrddhx.. .xchmaaaaaaamuhx. .xhmatfftttaamux. .xumaatggtaaamux. .xbtatagygaatabx. .xtxaataaaataxtx. ..xhaaaaaaaamhx.. ..xhumvxxvvmuhx.. .xummvx..xvvmmux. .xmmxx....xxxmmx. ..xx.........xx..';
+const ribbons=['.xx.....xx.. xrrxxxxxrox. xdoorrroorx. .xddrrrddx.. ...xxxxxx...', '.......xxx.. .xxxxxxrox.. xroorroorx.. xdrrrddxx... .xxxxx......','.........x.. ....xxx.xrx. .xxxrrrxxrx. xrorroorrx.. xdrddrrxx... .xxxxxx.....'];
+for(let [f,face] of Object.entries(faces)){
+ let back=['up','back'].includes(f),profile=f==='side';
+ for(let i=0;i<6;i++){
+  let step=i===1||i===2,swing=i===3,lift=+(step||swing),c=ctx(atlas['hero'+f+['','0','1','s','b','a'][i]]=canvas());
+  let draw=(r,x,y,flip=false)=>rows(c,r,travelerPal,x,y,flip);
+  draw(ribbons[step?i: i===5||swing?1:0],19,15-lift);
+  for(let leg=0;leg<2;leg++){
+   let l=step&&i===leg+1;
+   let x=8+leg*8+(l?(profile?-3:leg?-1:1):0)+(swing?(leg?2:-2):0);
+   draw('..xvx.. .xvvbx. .xaagx. .xttax. xtaaax. xxxxxxx',x,l?24:26,!!leg&&!profile)
+  }
+  draw('xvvvx...xvvvx xvbvx...xvbvx',9,25);draw(back?rucksack:jacket,7,16-lift);
+  draw(hair.join(' '),6-(swing?1:0),1-lift);
+  draw(i===4&&!back?face.replaceAll('xw','ff').replaceAll('xxf','kkf'):face,6-(swing?1:0),11-lift);
+  draw('xorrroorrrrx .xddrrrdddx. ..xxxxgxx...',9,16-lift);
+  if(swing)draw('..xxx. .xchhx xftumx xatxx. .xx...',3,18)
+ }
+}
+spr('weapon',`
+.............xxx
+............xwwx
+...........xwsbx
+..........xwsbx.
+.........xwsbx..
+........xwsbx...
+...xx..xwsbx....
+..xygxxwsbx.....
+...xagwsbx......
+....xggbx.......
+....xcyggx......
+...xrbxxgax.....
+.xxrbx..xx......
+xygbx...........
+xgxx............
+xx..............`,{},16);
+spr('blade','.........x ........xw .......xws ......xwsb .....xwsbx ....xwsbx. x..xwsbx.. xyxwsbx... .xggbx.... ..xgygx... .xax.xgx.. xrx...x... yx........',{s:'#88c8e6'},14);
+const itemDefs={ironSword:{},broadSword:{},shortSword:{}};
+for(const [id,spriteId] of Object.entries({ironSword:'sword_iron',broadSword:'sword_broad',shortSword:'sword_short'}))itemDefs[id].spriteId=spriteId;
+function sprite(o,part='icon'){
+ const id=itemDefs[o.id]?.spriteId,key='gear_'+id+'_'+part;
+ return id&&atlas[key]?key:null
+}
+// Shape profiles use a 16-pixel grid shared by the field, hand and inventory.
+function gearTiles(){
+ const patterns={
+  sword:['.........xx ........xtx .......xtax .......xax ......xtax .....xtax x...xtax xgxxtax .xygax ..xgyx .xaxxgx xrx..xx xx'],
+  shortSword:['.......xx ......xwx .....xwsx ....xwsbx x..xwsbx xyxwsbx .xgybx ..xyggx .xax.xx xrx xx'],
+  broadSword:['.........xxxx ........xwssx .......xwsllx ......xwsllbx .....xwsllbx ....xwsllbx x..xwsllbx xyxwsllbx .xygslbx ..xgygxx ..xrxgyx .xrx.xx xyx xx'],
+ };
+ for(const [id,[str,pal]] of Object.entries(patterns))spr('tile_'+id,str,pal,16);
+}
+gearTiles();
+const itemIcon=o=>sprite(o)||variantIcon(o,(o.id==='spear'?'pole':o.id==='battleAxe'?'axe':kind(o)));
+const handItem=o=>!o?'':sprite(o,'hand')||variantIcon(o,(o.id==='battleAxe'?'axe':o.id==='spear'?'pole':'blade'),'hand');
+function traveler(x,y,step,swing,t){
+ let face=s.face,fromRight=[1,1-W,1+W].includes(face),profile=Math.abs(face)===1;
+ let angle=profile?'side':face===W?'down':face===-W?'up':face<0?'back':'diag';
+ let pose='hero'+angle+(swing?'s':step?String(s.turn&1):t%3600>3480?'b':t%960>510?'a':'');
+ let rear=angle==='up'||angle==='back',blade=handItem(eq('weapon')),shield=eq('shield'),dx=fromRight?-1:1;
+ const hand=(id,ox,oy,n,flip)=>stamp(g,id,x+dx*ox,y+oy-(step?1:0),n,!!flip!==fromRight);
+ let sword=()=>{if(blade&&!swing)hand(blade,-12,3,17,true)};
+ let guard=()=>{if(shield)hand(variantIcon(shield,['ironShield','mirrorShield','towerShield'].includes(shield.id)?'ironBuckler':'buckler','hand'),9,6,15,false)};
+ if(rear)sword();if(profile||rear)guard();
+ stamp(g,pose,x,y-4,39,fromRight);
+ if(!rear)sword();if(!profile&&!rear)guard();
+ return pose
+}
+function noise(p,k=0){let r=Math.imul(p+17,0x45d9f3b)^Math.imul(k+37,0x3449eb);r=Math.imul(r^(r>>>16),0x45d9f3b);return (r^(r>>>16))>>>0}
+const climate=[
+ ['#254e37','#469451','#a9d546','#f8f08a','#bcf666','#22423e'],
+ ['#263c81','#256ebe','#49dbe2','#deffff','#6cecff','#1d3059'],
+ ['#751d25','#cd3d18','#ff902c','#fff498','#ff6c23','#442236'],
+ ['#632e62','#bc5391','#ff9fb4','#ffe9c0','#ffbad4','#432858'],
+ ['#483364','#9f664c','#efb960','#fff9b4','#ffcc68','#322650']
+];
+const floorTone=[
+ ['#223838','#36514b','#49635b','#516b60','#667c68','#92a178'],
+ ['#172846','#273d63','#374f75','#405f82','#52799c','#8cb6ce'],
+ ['#40202c','#52313a','#674146','#744c48','#956352','#c88767'],
+ ['#2a2449','#443861','#574c76','#625580','#7f7096','#b4a2c5'],
+ ['#201d36','#322747','#443357','#4e3c64','#655076','#967695']
+];
+function pave(c,p,b,v,edge,r){
+ let [dark,mid,light,white,,deep]=climate[b],F=floorTone[b];
+ const R=(x,y,w,h,i)=>box(c,x,y,w,h,F[i]||i);
+ R(0,0,32,32,1);
+ function slab(x,y,w,h){
+  let tone=r(3)===1?2:3,n=1+r(3);
+  R(x+1,y+1,w-2,h-2,tone);R(x+n,y,w-n-2,h-1,tone);R(x,y+n,w-1,h-n-1,tone);
+  R(x+2,y,w-4,1,4);R(x+1,y+1,1,h-5,4);R(x+3,y+1,3+r(4),1,'#ffffdc13');
+  R(x+w-2,y+2,1,h-4,2);R(x+2,y+h-2,w-4,1,2);
+  for(let i=0;i<w*h/80;i++){
+   let u=x+2+r(w-6),a=y+2+r(h-5);
+   R(u,a,1+r(4),1,'#12243529');R(u,a+1,1+r(3),1,'#fafbc41a')
+  }
+  if(!r(3)){
+   let u=x+w-r(6)-2;
+   for(let i=0;i<4+r(5);i++){R(u,y+i,2,1,1);R(u+1,y+i,1,1,4);u-=r(2)}
+  }
+ }
+ if(b===4||v<5)slab(0,0,32,32);
+ else if(b===1||v%3===0){slab(0,0,16,32);slab(16,0,16,32)}
+ else{slab(0,0,32,16);slab(0,16,16,16);slab(16,16,16,16)}
+ if(b===4){
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+   let x=i<2?j:31-j,y=i%2?31-j:j;
+   R(x,y,1,1,'#c39a5670');R(x,31-y,1,1,'#b3987655')
+  }
+  if(v%3===0){for(let i=0;i<8;i++)for(let m of [-1,1])for(let n of [-1,1])R(16+i*m,16+(7-i)*n,1,1,'#b7926066')}
+ }
+ for(let [mask,dx,dy,w,h] of [[8,0,0,32,10],[4,0,28,32,4],[1,26,0,6,32],[2,0,0,6,32]])if(edge&mask){
+  R(dx,dy,w,h,'#0c102940');R(dx+(mask===1?3:0),dy+(mask===4?2:0),w===32?32:3,h===32?32:Math.ceil(h/2),'#090b2080');
+  if(b===2||b===4){
+   let hor=w===32;
+   R(dx+(mask===1?5:0),dy+(mask===4?3:0),hor?32:1,hor?1:32,mid);
+   for(let i=0;i<5;i++)R(dx+r(w),dy+r(h),2,1,r(3)?mid:light)
+  }else for(let t=0;t<25;t++){
+   let x=dx+r(w),y=dy+r(h);
+   R(x-1,y,4,2,deep);R(x,y-1,3,2,dark);R(x,y-1,2,1,mid);
+   if(r(4)===0)R(x,y-2,1,2,light)
+  }
+ }
+ if((b===0||b===3)&&v%6===0){
+  for(let t=0;t<6;t++){
+   let x=v*1.2+r(12),y=(v*3)%16+4+r(12);R(x,y,4,2,'#16222f55');R(x+1,y-1,3,2,mid);R(x+3,y-2,2,1,light)
+  }
+ }
+ if(b===1&&v%2)for(let i=0;i<5;i++)R(r(30),r(32),1+r(8),1,'#69faff2a');
+ if(b===2&&v===7)for(let i=1,j=12;i<16;i++){j+=r(3)-1;R(i,j,1,3,dark);R(i,j+1,1,1,mid)}
+}
+function stamp(c,k,x,y,size,flip=false){
+ const im=atlas[k];if(!im)return;
+ let n=size||im.width;x=Math.round(x-n/2);y=Math.round(y-n/2);
+ if(flip){c.save();c.translate(x+n,y);c.scale(-1,1);c.drawImage(im,0,0,n,n);c.restore()}else c.drawImage(im,x,y,n,n)
+}
+function shadow(c,x,y,w=20){
+ box(c,x-w/2+3,y-2,w-6,6,'#0b0d20aa');box(c,x-w/2,y-1,w,4,'#0b0d2099')
+}
+function glow(c,x,y,size,col){
+ const g=c.createRadialGradient(x,y,0,x,y,size);g.addColorStop(0,col);g.addColorStop(1,'transparent');c.save();c.globalCompositeOperation='lighter';box(c,x-size,y-size,size*2,size*2,g);c.restore()
+}
+
+const swords={
+ironSword:`
+.............................xxx
+...........................xxxwx
+.........................xxxwwxx
+.......................xxxwwwsx.
+......................xxwwwslxx.
+.....................xxwwsllsx..
+....................xxwwsllvxx..
+...................xxwssllvsx...
+..................xxwssllvsxx...
+.................xxwsslvbsxx....
+................xxwwwlvbsxx.....
+...............xxwwwssbsxx......
+..............xxwwssslwxx.......
+.............xxwsslllwxx........
+.....xxxx...xxwssllvsxx.........
+....xxyyx..xxwsslvbsxx..........
+....xyggxxxxssslvbsxx...........
+....xgaagxxslllvbsxx............
+....xxgyyglllbvbsxx.............
+.....xxaggyggvblxx..............
+......xxayyyyvlxx...............
+.......xagccgaxx................
+......xxtghugaxxx...............
+.....xxrrdaagyggxx..............
+....xxrodxxxaggygx..............
+...xxrrdxx.xxgaagx..............
+.xxxrodxx...xxagxx..............
+xxyygdxx.....xyxx...............
+xysggax......xxx................
+xyghaxx.........................
+xxgaxx..........................
+.xxxx...........................
+`,
+broadSword:`
+.........................xxx....
+........................xxwxx...
+......................xxxwwwxx..
+....................xxxwwwwssxx.
+...................xxwwwsssslvxx
+..................xxwwssslllvswx
+.................xxwwslllllvswxx
+................xxwwsllvblvbsxx.
+...............xxwwwllvbvvbswx..
+..............xxwwwssvbvvbbwxx..
+.............xxwwssslvvvbbswx...
+............xxwwslllvllbbswxx...
+.....xxxx..xxwwsllvbllvvswxx....
+....xxyyx.xxwssllvbvvvvwwxx.....
+...xxywgxxxssslvvbvvbbwwxx......
+..xxyygaxxssllvbkvvbbswxx.......
+..xyygaaglslvbbkbbbbswxx........
+..xggkagylvvbbkbbkbswxx.........
+..xxakkyygbkgkgbkbssxx..........
+...xxaggyyyyggbkbssxx...........
+....xxgyyyggykkbllxx............
+.....xxaygwrgabllxx.............
+......xxagrrgagaxx..............
+.....xxrgaagayyggx..............
+....xxrodaaygygayx..............
+...xxrrdxxxggkaagxx.............
+.xxxrodxx.xxakkgyyx.............
+xxyygaxx...xxagyyxx.............
+xywgdax.....xxgyxx..............
+xygrdax......xxxx...............
+xxagaxx.........................
+.xxxxx..........................
+`,
+shortSword:`
+................................
+................................
+................................
+................................
+................................
+........................xxx.....
+......................xxxwx.....
+....................xxxwwxx.....
+..................xxxwwwsx......
+................xxxwwwssxx......
+...............xxwwwsslsx.......
+..............xxwwsslvsxx.......
+.............xxwwsslvbsx........
+............xxwwwslmbsxx........
+.......xxxxxxwswslmbbsx.........
+......xxssxxwsslllvbsxx.........
+......xswhxxssllmvvwxx..........
+......xlhuhslvlmbbwxx...........
+......xxumhcvbmbbsxx............
+.......xxhcchmbbsxx.............
+........xuhhubbxxx..............
+.......xxchmuhlx................
+......xxuumxhwsx................
+.....xxhuhxxusxx................
+....xxuumxxxxxx.................
+...xxscwxx......................
+...xschhx.......................
+...xlhuxx.......................
+...xxxxx........................
+................................
+................................
+................................
+`
+};
+const names=['鉄の剣','幅広の剣','短刀'],notes=['細い切っ先と青みのある稜線。金の鍔に小さな青緑の石。','角張った剣先と厚い刃。鍔の中央に赤い石を配置。','短い刃の中央に厚みを残し、青緑の短い柄を合わせた。'];
+const W=51,s={face:-1},eq=k=>k==='weapon'?s.weapon:null,kind=()=>'weapon';
+function variantIcon(o,base){return atlas['tile_'+o.id]?'tile_'+o.id:base}
+const draft={},steel={l:'#88adc8',v:'#53749b',b:'#304768'};
+for(const [id,data] of Object.entries(swords)){
+ const key='gear_'+itemDefs[id].spriteId;
+
+ const r=data.trim().split(/\s+/);
+ if(r.length===32&&r.every(line=>line.length===32&&[...line].every(c=>c==='.'||P[c]))){
+  spr(key+'_icon',data,steel);
+  atlas[key+'_hand']=atlas[key+'_icon'];
+ }
+ draft[id]=atlas[key+"_icon"]
+}
+let g,zoom=4,flip=false;
+const buttons=[...document.querySelectorAll('button')],main=document.querySelector('main');
+function surface(parent,w,h=w){
+ const c=canvas(w,h);parent.append(c);g=ctx(c);g.imageSmoothingEnabled=false
+}
+function scene(parent,id,part){
+ const src=flip?24:40,sy=28,angle=flip?0:Math.PI,a=angle+(flip?-.42:.42),type='slash',col='#ffcc69',m=id;
+ surface(parent,part===0?32:64,part===0?32:52);
+ for(let x=0;x<g.canvas.width;x+=32)for(let y=0;y<g.canvas.height;y+=32){
+  let seed=1426;g.save();g.translate(x,y);pave(g,0,0,1,0,n=>noise(++seed,12)%n);g.restore()
+ }
+ if(!part){
+  shadow(g,16,24,15);glow(g,16,16,16,'#ffdc6666');stamp(g,itemIcon({id}),16,14,24,flip);return
+ }
+ s.weapon={id};s.face=flip?1:-1;
+ shadow(g,src,42);traveler(src,sy,0,part===2,0);
+ if(part===2){
+   for(let j=0;j<24;j++){
+    let d=a-j*.059;
+    if(d<angle-1.25)break;
+    let r=23+9*Math.cos(angle-d),width=Math.ceil((1-j/25)*5);
+    for(let i=0;i<width;i++)box(g,src+Math.cos(d)*(r+i),sy+Math.sin(d)*(r+i),2,2,i===width-1?'#ffffff':i>0?ivory:col)
+   }
+   if(type==='slash'&&m){
+    g.save();g.translate(Math.round(src+Math.cos(a)*21),Math.round(sy+Math.sin(a)*21));g.rotate(a+Math.PI/4);
+    stamp(g,handItem({id:m}),0,0,22);g.restore()
+   }
+
+ }
+}
+function render(){
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===3?flip:zoom===2**i));
+ const strip=document.querySelector("aside");strip.replaceChildren();
+ main.replaceChildren();
+ Object.keys(swords).forEach((id,i)=>{
+  const el=document.createElement('section');main.append(el);
+  el.innerHTML='<h2><b>0'+(i+1)+'</b>'+names[i]+'</h2><div class="grid"></div><p>'+notes[i]+'</p>';
+  const key='gear_'+itemDefs[id].spriteId;
+  for(const fresh of [false,true]){
+   for(const part of ['icon','hand']){
+    if(fresh&&draft[id])atlas[key+'_'+part]=draft[id];
+    else delete atlas[key+'_'+part]
+   }
+   if(fresh){
+    const cell=document.createElement('div');strip.append(cell);
+    surface(cell,32);stamp(g,itemIcon({id}),16,16,32,flip);
+    cell.append(names[i]+(draft[id]?'':'（代替）'))
+   }
+   const fig=document.createElement('figure');el.querySelector('.grid').append(fig);
+   fig.innerHTML=fresh?'試作':'現行';
+   const n=32*zoom;
+   surface(fig,n);stamp(g,itemIcon({id}),n/2,n/2,n,flip);
+   for(const pair of [['床','持ち物'],['装備','攻撃']]){
+    const row=document.createElement('div');row.className='pair';fig.append(row);
+    for(const label of pair){
+     const cell=document.createElement('div');row.append(cell);
+     if(label==='持ち物'){surface(cell,28);stamp(g,itemIcon({id}),14,14,28,flip)}
+     else scene(cell,id,['床','装備','攻撃'].indexOf(label));
+     cell.append(label)
+    }
+   }
+  }
+ })
+}
+buttons.forEach((b,i)=>b.onclick=()=>{if(i===3)flip=!flip;else zoom=2**i;render()});
+render()
+</script></html>

@@ -92,3 +92,7 @@ main の index.html が配布本体。今回の開始地点は 256ab65。legacy.
 22. 装備劣化、道具変化、地形変化などを起こす敵の能力。
 23. 被害からの立て直し方が異なる罠。現在は5種。
 24. 既存の5つの戦闘練習に加え、敵や道具を自由に配置できる練習。
+
+## 2026-12-14　剣3本の独立試作
+
+[本編方式の新旧比較](https://ninjin-man.github.io/PopA/weapon-pixel-review.html) を追加。ironSword / broadSword / shortSword を32×32文字列から spr で描画。既存の剣工房比較、index.html、セーブは変更なし。未承認。本編へ移す前に17pxの握りと短刀の色を実機で確認する。[設計と検証範囲](WEAPON_GRAPHICS_DESIGN.md) を参照。
