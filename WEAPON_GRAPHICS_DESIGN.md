@@ -1,6 +1,6 @@
 # PopA 武器グラフィック・剣工房連携設計 v0.1
 更新: 2026-12-14
-状態: ユーザー承認済みの連携方針。画像作成・実装未着手。具体デザインと出力契約は提案。
+状態: ユーザー承認済みの連携方針。表示経路を実装。個別画像は承認待ち。具体デザインと出力契約は提案。
 
 ## 目的
 - 剣工房（ninjin-man/shiren-extended）で作る高品質のオリジナル武器をPopAの武器IDに対応付け、武器ごとに個別グラフィックを表示する。将来の盾・属性・IC制作にも再利用できる軽量な構造にする。
@@ -44,3 +44,9 @@
 - 完成画像やiPhoneで開ける確認URLを提示し、実機と美的評価の未確認を明記する。
 
 関連: [剣工房引継書](https://github.com/ninjin-man/shiren-extended/blob/main/SWORD_STUDIO_HANDOFF.md) / [拠点設計](BASE_DESIGN.md) / [UI設計](UI_DESIGN.md)
+
+## 2026-12-14 実装記録
+
+剣工房 c8613b0 の REVIEW.md、既存基準と最新の描画処理を確認。属性を含まない starters のキャンバスを直接PNGで書き出した。[比較ページ](https://ninjin-man.github.io/PopA/weapon-review.html) は鉄の剣・幅広の剣・短刀を原寸と4倍で表示する。比較用データのみで本編への採用は未承認。
+
+itemDefs の spriteId 候補は sword_iron、sword_broad、sword_short。承認後に weaponArt の対応項目に icon と hand の assets/ 以下の32×32透過PNGパスと出典を設定する。未登録、欠損、サイズ違いは既存絵。手持ち専用差分は握り位置を既存の blade に合わせる。保存データへの画像ID追加は不要。床・一覧・図鑑・装備・攻撃の表示経路を共用。テスト用画像で方向別の呼出を確認。個別画像の美観、握り位置、個別の属性・盾は未評価。

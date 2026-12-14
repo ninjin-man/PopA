@@ -158,6 +158,37 @@ header{background:radial-gradient(ellipse at 10% 0%,var(--hue),transparent 76%),
 #village{width:100%;border-radius:5px;background:#17243d}
 .dock{position:sticky;top:-12px;background:#192b3e;padding:8px 0;z-index:1}
 .hub img{width:24px}.hub .button{justify-content:flex-start;gap:8px}
+#sheet.town{background:linear-gradient(145deg,#202f40,#111c2c 70%);border:3px double #c7a469;border-radius:4px;box-shadow:0 0 0 3px #080f19, inset 0 0 0 2px #0b1420}
+.town #title{margin:0;padding:0 12px;background:linear-gradient(90deg,#3b3028,#201f25);border-bottom:2px solid #95774b}
+.town #heading{font-size:18px;overflow-wrap:anywhere}
+.town .choice,.town .button{border-radius:3px;background:#24364a;border:1px solid #48596b;box-shadow:inset 0 2px #ffffff0b,inset 0 -2px #101a28;min-height:48px}
+.town .choice{padding:10px 8px;gap:8px;margin:4px 0}
+.town .choice img,.town .hero img{width:32px;height:32px}
+.town .choice strong{max-width:32%;text-align:right}
+.town small{color:#c0ccd3;font-size:13px;line-height:1.5}
+.town .yes{background:#204e49;border-color:#86b8a1;color:#e2fff0}
+.town .danger{background:#592d31;border-color:#ba7764}
+.town button:disabled{opacity:1;color:#a7afbc;background:#172331;border-color:#354153}
+.town button:disabled strong{color:#bfc4cb}
+.town h3{font:700 15px/1.5 var(--serif);border-left:3px solid #bf9b60;padding-left:9px;margin:12px 0 6px}
+.town .ledger,.town .compare{background:#0e1927;padding:10px;border-block:1px solid #685c48;margin:6px 0 12px;font-size:14px}
+.town .compare div{display:flex;justify-content:space-between;gap:6px;padding:5px 0;border-bottom:1px solid #364354}
+.town .compare b{color:#9edec1;text-align:right}
+.town .warn{padding:9px;color:#ffcfb4;border-left:3px solid #d78962;background:#41292b;font-size:14px}
+.town p,.town small{-webkit-user-select:text;user-select:text}
+.town button small{-webkit-user-select:none;user-select:none}
+.town .filters{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0}
+.town .filters button{padding:4px;font-size:13px}
+.town .button:active,.town .choice:active{background:#455a6a}
+@media(max-height:700px){
+ .town #content:has(.preview){padding:6px 9px}
+ .town #content .preview .hero{margin:2px 0;padding:4px;gap:6px}
+ .town .preview .hero small{display:block}
+ .town .preview h3,.town .preview p,.town .preview .compare,.town .preview .buttons{margin:4px 0}
+ .town .preview .compare,.town .preview .warn{padding:4px 6px}
+ .town .preview .compare div{padding:1px 0}
+ .town .preview p{line-height:1.4;font-size:13px}
+}
 </style>
 </head>
 <body>
@@ -375,7 +406,7 @@ function reveal(){
 // Settlement and departure share the same save as the expedition.
 // All balance values here are provisional except existing rules and agreed ranges.
 const BASE={
- capacity:60,kit:{bigRice:1,potion:1,stone:5,knockStaff:1},
+ capacity:60,fusionFee:0,kit:{bigRice:1,potion:1,stone:5,knockStaff:1},
  rules:{trail:'free',artisan:'ic',deep:'none',daily:'none',abyss:'none'},
  oreRate:.75,gemRate:.15,bookRate:.08,
  buy:1.35,sell:.6,plusValue:15,unlockFloor:5,refreshFloor:2,
@@ -828,7 +859,7 @@ function attack(){
  if(!e&&!s.locked)e=nearest().find(q=>near(s.p,q.p));
  if(e){s.face=dir(s.p,e.p);strike(e)}
  else{
-  let p=s.p+s.face;fx(p,'slash','',s.p);
+  let p=s.p+s.face;fx(p,'slash','',s.p,eq('weapon')?.id);
   if(!diag(s.face)&&s.secret&&s.secret[0]===p){
    let q=s.secret[1];s.tiles[p]=s.tiles[q]=1;s.loot.push({...make(randomId(true)),p:q});s.secret=null;say('石壁が崩れた。奥に何かある…','gold')
   }else{
@@ -1250,6 +1281,20 @@ function hasSeal(id){
 function fusion(base,donor){
  let effect=seals[donor.id]&&base.id!==donor.id?donor.id:donor.seal!==base.id&&donor.seal||base.seal;
  return {...base,plus:Math.min(8,(base.plus||0)+1+(donor.plus||0)),seal:effect}
+}
+const forgeable=o=>o&&['weapon','shield'].includes(kind(o));
+function fusionPlan(base,donor){
+ const all=stockpile();
+ if(!s.over||!all.includes(base)||!all.includes(donor)||base.key===donor.key||
+    !forgeable(base)||kind(base)!==kind(donor)||base.n!==1||donor.n!==1)return;
+ const result=fusion(base,donor);
+ if(result.plus===base.plus&&result.seal===base.seal)return;
+ return {result,fee:BASE.fusionFee}
+}
+function combineStored(base,donor,preview,consent=false){
+ const plan=fusionPlan(base,donor);
+ if(!plan||donor.pin&&!consent||JSON.stringify(plan)!==preview||!pay(plan.fee))return false;
+ removeStored(donor);Object.assign(base,plan.result);return true
 }
 function bindGear(base,donor){
  if(!base||!donor||donor.pin||!s.bag.includes(base)||!s.bag.includes(donor)||worn(donor)||!worn(base)||kind(base)!==kind(donor)||kind(base)==='bracelet'||!s.smelts)return;
@@ -1812,7 +1857,28 @@ spr('buckler','..xxxxx.. .xgyyygx. xygchhugx xghcjhugx xghjhhugx xghhhhumx .xuuh
 spr('ironBuckler','..xxxxx.. .xswwwsx. xsllllbsx xslvwsvsx xslwllvsx xsvllvvsx .xbvvvbx. .xslbbsx. ..xsbwx.. ...xsx... ....x....',{},12);
 spr('axe','.....x....... ....xwx...... ...xwsx..xxx. ..xwsbbxxsgx. .xwsxxsgygx.. xssxxsgyxxx.. .xx.xagxslsx. ...xax..xwsx. ..xax...xwsx. .xax...xwwsx. xgx...xssbx.. xx....xxxx...',{},14);
 spr('pole','...........xx ..........xwx .........xwsx ........xwsx. .......xsbx.. ......xygx... .....xrgx.... ....xatx..... ...xatx...... ..xatx....... .xatx........ xatx......... xxx..........',{},14);
-const handItem=o=>!o?'':o.id==='battleAxe'?'axe':o.id==='spear'?'pole':'blade';
+// Only reviewed, local PNGs belong here. Optional hand variants have a separate atlas key.
+const weaponArt={};
+for(const [id,spriteId] of Object.entries({ironSword:'sword_iron',broadSword:'sword_broad',shortSword:'sword_short'}))itemDefs[id].spriteId=spriteId;
+function loadWeaponArt(){
+ for(const [id,entry] of Object.entries(weaponArt)){
+  for(const part of ['icon','hand']){
+   const path=entry[part];if(!path||!/^assets\/[a-z0-9_/-]+\.png$/i.test(path))continue;
+   const im=new Image(),key='gear_'+id+'_'+part;
+   im.onload=()=>{
+    if(im.naturalWidth!==32||im.naturalHeight!==32)return;
+    const tile=canvas();ctx(tile).drawImage(im,0,0);atlas[key]=tile;dirty=true
+   };
+   im.src=path
+  }
+ }
+}
+function sprite(o,part='icon'){
+ const id=itemDefs[o.id]?.spriteId,key='gear_'+id+'_'+part;
+ return id&&atlas[key]?key:null
+}
+const itemIcon=o=>sprite(o)||(o.id==='spear'?'pole':o.id==='battleAxe'?'axe':kind(o));
+const handItem=o=>!o?'':sprite(o,'hand')||(o.id==='battleAxe'?'axe':o.id==='spear'?'pole':'blade');
 function lightStamp(id,x,y,n,flipped){
  if(!atlas[id+'Glow']){
   let c=ctx(atlas[id+'Glow']=canvas());c.drawImage(atlas[id],0,0);
@@ -2283,7 +2349,7 @@ function draw(t){
  }
  for(let o of s.loot)if(s.seen[o.p]){
   let x=A(o.p),y=B(o.p);g.globalAlpha=s.lit[o.p]?1:.5;shadow(g,x,y+8,15);glow(g,x,y,16,'#ffdc6666');
-  stamp(g,o.id==='battleAxe'?'axe':o.id==='spear'?'pole':kind(o),x,y-2,24);
+  stamp(g,itemIcon(o),x,y-2,24);
   if((phase+o.uid*347)%2100<380){box(g,x+8,y-13,1,5,ivory);box(g,x+6,y-11,5,1,ivory)}
   g.globalAlpha=1
  }
@@ -2548,7 +2614,7 @@ function choice(k,title,note,fn,price='',disabled=false){
 const pair=(...a)=>'<div class="buttons">'+a.join('')+'</div>',para=txt=>'<p>'+txt+'</p>',sub=txt=>'<h3>'+txt+'</h3>';
 function show(title,build,back,mandatory=false){
  if(blocked)return;
- stop();commands=[];backTo=back;dialog=true;$('veil').hidden=false;$('back').hidden=!back;$('close').hidden=mandatory||!!s.over;
+ $('sheet').classList.toggle('town',!!s.over&&!practice);stop();commands=[];backTo=back;dialog=true;$('veil').hidden=false;$('back').hidden=!back;$('close').hidden=mandatory||!!s.over;
  $('heading').textContent=title;btn('content',build());$('content').scrollTop=0
 }
 function confirmAction(title,txt,yes,fn,back,danger=false){
@@ -2615,14 +2681,30 @@ function town(){
  ].map(([i,n,f])=>action(icon(i)+n,f)).join('')+'</div>',null);
  village()
 }
-function warehouse(){
- const h=book.base;
- sheet('倉庫　'+h.store.length+'/'+BASE.capacity,()=>para('★ は保護中。◆ は工房の制作品。持ち出す品は出発時に選びます。')+
- (stockpile().map((o,i)=>(i===h.store.length?sub('一時保管'):'')+choice(kind(o),homeItem(o),itemDefs[o.id].desc,()=>{
-  sheet(homeItem(o),()=>para(itemDefs[o.id].desc+(o.seal?'　'+seals[o.seal][1]:''))+
-   action(o.pin?'保護を解除':'保護する',()=>{o.pin=!o.pin;if(save())warehouse()})+
-   action('手放す',()=>offer('手放す',homeItem(o)+' を失います。','手放す',()=>removeStored(o),warehouse,warehouse,true),'danger',o.pin),warehouse)
- })).join('')||para('まだ預けた品はありません。')))
+const rating=o=>(itemDefs[o.id].attack||itemDefs[o.id].defense||0)+(o.plus||0);
+const trait=o=>kind(o)==='weapon'?'攻撃':'防御';
+const markText=o=>o.seal?'〈'+seals[o.seal][0]+'〉'+seals[o.seal][1]:'なし';
+const originText=o=>o.ic?'◆ 工房制作':o.supply?'支給品':'通常品';
+const shortInfo=o=>(forgeable(o)?trait(o)+' '+rating(o)+'　':categories[kind(o)]+'　')+originText(o);
+const ledger=t=>'<div class="ledger">'+t+'</div>';
+const warning=t=>'<p class="warn">'+t+'</p>';
+const storedInfo=o=>(book.base.overflow.includes(o)?'一時保管':'倉庫')+' №'+o.key+'　'+shortInfo(o);
+function warehouse(filter='全部',offset=0){
+ const h=book.base,groups={'全部':()=>true,'武器':o=>kind(o)==='weapon','盾':o=>kind(o)==='shield','その他':o=>!forgeable(o),'★ 保護':o=>o.pin,'一時保管':o=>h.overflow.includes(o)};
+ const list=stockpile().filter(groups[filter]);
+ sheet('倉庫　'+h.store.length+'/'+BASE.capacity,()=>ledger('一時保管 '+h.overflow.length+' 枠　・　出発時に持ち出し')+
+ '<div class="filters">'+Object.keys(groups).map(n=>action((filter===n?'✓ ':'')+n,()=>warehouse(n),filter===n?'yes':'')).join('')+'</div>'+
+ (list.map(o=>choice(itemIcon(o),homeItem(o),storedInfo(o),()=>{
+  const pos=$('content').scrollTop,back=()=>warehouse(filter,pos);
+  sheet('品物の詳細',()=>itemPanel(o,storedInfo(o))+para(itemDefs[o.id].desc)+
+   (forgeable(o)?para('継承印　'+markText(o)):'')+
+   action(o.pin?'★ 保護を解除':'保護する',()=>{o.pin=!o.pin;if(save())back()})+
+   pair(action('戻る',back),action('手放す',()=>offer('手放す',homeItem(o)+' を失います。','手放す',()=>removeStored(o),back,back,true),'danger',o.pin)),back)
+ })).join('')||para('該当する品はありません。')));
+ $('content').scrollTop=offset
+}
+function itemPanel(o,note){
+ return '<div class="hero">'+icon(itemIcon(o))+'<div><b>'+homeItem(o)+'</b><small>'+note+'</small></div></div>'
 }
 function materials(){
  const h=book.base;
@@ -2656,7 +2738,7 @@ function begin(k,back){
    (free?sub('持ち出す金額　預金 '+book.bank+' G')+amountInput(gold):'')+
    (BASE.rules[k]==='ic'?para('初期支給なし。◆ 印の道具を選べます。'):choice('bag','初期支給 '+(kit?'あり':'なし'),'食料・回復薬・投げ石・杖',()=>toggle(null),kit?'✓':'追加'))+
    '<div class="dock">'+action('出発を確認　'+plan.slots+' / '+CAP+' 枠',confirmTrip,'yes',plan.slots>CAP)+'<small id="notice"></small></div>'+
-   allowed.map(o=>choice(kind(o),homeItem(o),itemDefs[o.id].desc,()=>toggle(o.key),keys.includes(o.key)?'✓ 選択中':'＋')).join(''),back);
+   allowed.map(o=>choice(itemIcon(o),homeItem(o),itemDefs[o.id].desc,()=>toggle(o.key),keys.includes(o.key)?'✓ 選択中':'＋')).join(''),back);
   $('content').scrollTop=offset
  }
  function read(){
@@ -2684,21 +2766,63 @@ const balance=()=>sub('利用可能 '+funds()+' G　'+book.base.sp+' SP');
 const itemName=id=>itemDefs[id].name;
 const needs=(g,items={})=>[g?g+' G':'',...Object.entries(items).map(([id,n])=>itemName(id)+' ×'+n+'（所持 '+(book.base.materials[id]||0)+'）')].filter(Boolean).join(' ・ ');
 function listing(id,rare,back){
- const g=basePrice(id)*(rare?rate(id).shop:1);
- return choice(kind({id}),itemName(id),itemDefs[id].desc,()=>offer('購入',itemName(id)+'　'+g+' G','購入する',()=>buyItem(id,rare),back),space(id)?g+' G':'満杯',!space(id)||g>funds())
+ const g=basePrice(id)*(rare?rate(id).shop:1),o=stockItem(id);
+ const best=forgeable(o)&&stockpile().filter(i=>kind(i)===kind(o)).sort((a,b)=>rating(b)-rating(a))[0];
+ const delta=best?rating(o)-rating(best):0;
+ const note=(forgeable(o)?trait(o)+' '+rating(o)+(best?'　倉庫最高比 '+(delta>0?'＋':'')+delta:'')+'<br>':'')+itemDefs[id].desc;
+ const reason=!space(id)?'倉庫満杯':g>funds()?'残高不足':'';
+ return choice(itemIcon(o),itemName(id),note,()=>offer('購入',itemPanel(o,note)+g+' G で購入します。','購入する',()=>buyItem(id,rare),back),g+' G'+(reason?'<br>'+reason:''),!!reason)
 }
 function market(sell=false){
- const back=()=>market(sell);
- sheet('商店',()=>balance()+pair(action('買う',()=>market(),sell?'':'yes'),action('売る',()=>market(true),sell?'yes':''))+
- (sell?para('売却金は財布へ。保護中・支給品は売れません。')+stockpile().map(o=>choice(kind(o),homeItem(o),'',()=>offer('売却',homeItem(o)+' を '+resale(o)+' G で売却します。','売る',()=>sellItem(o),back,back,true),resale(o)+' G',o.pin||!resale(o))).join(''):
- para('地下'+BASE.refreshFloor+'階以降からの生還で限定品を入れ替えます。')+goods().map(id=>(book.base.stock[0]===id?sub('限定入荷'):'')+listing(id,false,back)).join('')))
+ const back=()=>market(sell),stock=book.base.stock[0];
+ const section=(name,ids)=>ids.length?sub(name)+ids.map(id=>listing(id,false,back)).join(''):'';
+ sheet('商店　'+funds()+' G',()=>pair(action((sell?'':'✓ ')+'買う',()=>market(),sell?'':'yes'),action((sell?'✓ ':'')+'売る',()=>market(true),sell?'yes':''))+
+ (sell?ledger('売却金は街の財布へ')+(stockpile().map(o=>choice(itemIcon(o),homeItem(o),storedInfo(o),()=>offer('売却',homeItem(o)+' を '+resale(o)+' G で売却します。','売る',()=>sellItem(o),back,back,true),o.pin?'保護中':o.supply?'支給品':resale(o)+' G',o.pin||!resale(o))).join('')||para('売却できる品はありません。')):
+ section('限定入荷',stock?[stock]:[])+para(stock?'地下'+BASE.refreshFloor+'階以降からの生還で入れ替え。':'限定品は売り切れです。')+
+ section('常備品',BASE.fixed)+section('探索で解放',BASE.advanced.filter(id=>goods().includes(id)))))
 }
 function smithy(){
- sheet('鍛冶屋',()=>balance()+para('武器と盾を一段強化します。印と保護は残ります。')+
- (stockpile().filter(o=>['weapon','shield'].includes(kind(o))).map(o=>{
+ sheet('鍛冶屋　'+funds()+' G',()=>ledger('武器と盾　・　倉庫と一時保管から選択')+
+ choice('weapon','強化','素材やお金を使い、性能を一段上げる。',strengthen)+
+ choice('lamp','合成','同じ種類の装備を重ね、強化値と印を継ぐ。',()=>selectGear(),BASE.fusionFee+' G')+
+ choice('gem','改造','製法が見つかっていません。',null,'未解放',true))
+}
+function strengthen(){
+ sheet('強化　'+funds()+' G',()=>para('一段強化します。印と保護は残ります。')+
+ (stockpile().filter(forgeable).map(o=>{
   const cost=upgradeCost(o),d=cost?needs(...cost):'強化上限';
-  return choice(kind(o),homeItem(o),d,()=>offer('強化',homeItem(o)+' → ＋'+((o.plus||0)+1)+'<br>'+d,'強化する',()=>upgrade(o),smithy),'＋1',!cost||!canPay(...cost))
- }).join('')||para('強化できる装備がありません。')))
+  return choice(itemIcon(o),homeItem(o),storedInfo(o)+'<br>'+d,()=>offer('強化',homeItem(o)+' → ＋'+((o.plus||0)+1)+'<br>'+d,'強化する',()=>upgrade(o),strengthen),!cost?'上限':canPay(...cost)?'＋1':'不足',!cost||!canPay(...cost))
+ }).join('')||para('強化できる装備がありません。')),smithy)
+}
+function selectGear(base=null,offset=0,previous=smithy){
+ const items=stockpile().filter(o=>forgeable(o)&&(!base||o.key!==base.key&&kind(o)===kind(base)));
+ sheet(base?'合成　② 素材':'合成　① ベース',()=>(base?itemPanel(base,'残す装備　'+storedInfo(base))+para('消費する装備を選んでください。'):ledger('残す装備を選んでください。★ は保護中です。'))+
+ (items.map(o=>{
+  const plan=base&&fusionPlan(base,o);
+  return choice(itemIcon(o),homeItem(o),storedInfo(o)+(o.seal?'<br>'+markText(o):''),()=>{
+   const pos=$('content').scrollTop,back=()=>selectGear(base,pos,previous);
+   if(base)fusionPreview(base,o,back);else selectGear(o,0,back)
+  },!base?'残す':!plan?'変化なし':o.pin?'★ 要確認':'比較',!!base&&!plan)
+ }).join('')||para(base?'同じ種類の素材がありません。':'倉庫に武器か盾を預けてください。')),previous);
+ $('content').scrollTop=offset
+}
+function fusionPreview(a,b,back){
+ const plan=fusionPlan(a,b);if(!plan)return back();
+ const {result:r,fee}=plan,snapshot=JSON.stringify(plan),overwrite=a.seal&&a.seal!==r.seal;
+ const row=(name,val)=>'<div><span>'+name+'</span><b>'+val+'</b></div>';
+ const loss=homeItem(b)+'（№'+b.key+'）を1個消費します。';
+ const review=()=>fusionPreview(a,b,back);
+ function confirm(){
+  const commit=()=>offer('合成の確定',loss+'<br>費用 '+fee+' G　完成品 '+homeItem(r)+(b.pin?'<br>素材の★保護も失われます。':''),'合成する',
+   ()=>combineStored(a,b,snapshot,!!b.pin),review,()=>sheet('合成完了',()=>itemPanel(a,storedInfo(a))+para('継承印　'+markText(a))+action('鍛冶屋へ',smithy,'yes'),smithy),true);
+  if(b.pin)confirmAction('★ 保護素材の確認',loss+' 素材の保護は消え、完成品に移りません。','消費を許可',commit,review,true);
+  else commit()
+ }
+ sheet('合成　③ 仕上がり',()=>'<div class="preview">'+itemPanel(a,'残す　№'+a.key+'　'+originText(a))+itemPanel(b,'消費　№'+b.key+'　'+originText(b))+
+ sub('完成品　'+homeItem(r))+'<div class="compare">'+row(trait(a),rating(a)+' → '+rating(r))+row('強化値','＋'+(a.plus||0)+' → ＋'+r.plus)+row('保護',a.pin?'★ 維持':'なし')+row('費用',fee+' G ／ 所持 '+funds()+' G')+'</div>'+
+ para('現在の印　'+markText(a)+'<br>合成後の印　'+markText(r))+
+ (overwrite?warning('現在の印は上書きされます。'):'')+warning(loss+(b.pin?' 素材の★保護も消えます。':''))+
+ pair(action('やめる',back),action(fee>funds()?'残高不足':'確認へ',confirm,'yes',fee>funds()))+'</div>',back)
 }
 function libraryScreen(){
  const h=book.base;
@@ -2707,12 +2831,12 @@ function libraryScreen(){
  (h.order?para('依頼中の品は裏商人で確認できます。'):'')+
  (book.codex.filter(id=>rate(id)).map(id=>{
   const r=rate(id),g=basePrice(id)*r.order,d=r.days+' 回の生還で納品　前払い '+g+' G';
-  return choice(kind({id}),itemName(id),d,()=>offer('取り寄せ',itemName(id)+'<br>'+d+'。依頼は一度に1件。支払い後の取消はできません。','依頼する',()=>orderItem(id),libraryScreen,broker),'依頼',!!h.order||funds()<g)
+  return choice(itemIcon({id}),itemName(id),d,()=>offer('取り寄せ',itemName(id)+'<br>'+d+'。依頼は一度に1件。支払い後の取消はできません。','依頼する',()=>orderItem(id),libraryScreen,broker),'依頼',!!h.order||funds()<g)
  }).join('')||para('対象の希少品を入手すると依頼できます。')))
 }
 function workshop(){
  sheet('工房 ・ IC',()=>para('素材倉庫から消費して制作します。◆ 印の品は工匠の迷宮に持ち込めます。')+
- Object.entries(BASE.recipes).map(([id,items])=>choice(kind({id}),itemName(id),needs(0,items),()=>offer('制作',itemName(id)+'<br>'+needs(0,items),'作る',()=>createItem(id),workshop),space(id)?'制作':'満杯',!space(id)||!canPay(0,items))).join(''))
+ Object.entries(BASE.recipes).map(([id,items])=>choice(itemIcon({id}),itemName(id),needs(0,items),()=>offer('制作',itemName(id)+'<br>'+needs(0,items),'作る',()=>createItem(id),workshop),space(id)?'制作':'満杯',!space(id)||!canPay(0,items))).join(''))
 }
 function skillEffect(a){
  return a.hp?'最大HP ＋'+a.hp:a.def?'守り ＋'+a.def:a.heal?'歩行回復 ＋'+a.heal:'HPが1/3以下で攻撃 ＋'+a.low
@@ -2789,7 +2913,7 @@ function help(){
 function catalog(tab='mobs',cat='weapon'){
  show('旅の図鑑',()=>pair(action('魔物 '+book.seen.length+'/'+Object.keys(beasts).length,()=>catalog('mobs'),tab==='mobs'?'yes':''),action('道具 '+book.codex.length+'/'+Object.keys(itemDefs).length,()=>catalog('items'),tab==='items'?'yes':''))+
  (tab==='mobs'?Object.entries(beasts).map(([k,b])=>book.seen.includes(k)?'<div class="row">'+icon(k)+'<span>'+b[0]+'<small>'+b[4]+'</small></span></div>':'<div class="row"><small>未遭遇</small></div>').join(''):
- '<div class="split">'+Object.entries(categories).map(([k,n])=>action(n,()=>catalog(tab,k),cat===k?'yes':'')).join('')+'</div>'+group(cat).map(id=>'<div class="row">'+icon(cat)+'<span class="'+(book.codex.includes(id)?'gold':'')+'">'+itemDefs[id].name+'<small>'+itemDefs[id].desc+(['stone','ironStone','heavyRock','silverNeedle'].includes(id)?' 6レベルごとに威力＋1（最大＋6）。':'')+'</small></span></div>').join('')),s.over?libraryScreen:menu,!!s.over)
+ '<div class="split">'+Object.entries(categories).map(([k,n])=>action(n,()=>catalog(tab,k),cat===k?'yes':'')).join('')+'</div>'+group(cat).map(id=>'<div class="row">'+icon(itemIcon({id}))+'<span class="'+(book.codex.includes(id)?'gold':'')+'">'+itemDefs[id].name+'<small>'+itemDefs[id].desc+(['stone','ironStone','heavyRock','silverNeedle'].includes(id)?' 6レベルごとに威力＋1（最大＋6）。':'')+'</small></span></div>').join('')),s.over?libraryScreen:menu,!!s.over)
 }
 function mapDialog(){
  let goal=null,parts=[],travel;
@@ -2842,7 +2966,7 @@ function info(o){
  return itemDefs[o.id].desc+(extra?'　'+extra:'')
 }
 function rowItem(o,f,tag='',dis=false){
- return choice(kind(o),(o.pin?'<b class="gold">★ </b>':'')+(worn(o)?'<b class="mint">装 </b>':'')+label(o),unknown(o)?'未識別':gearHint(o)||categories[kind(o)]+(o.plus?'　強化 ＋'+o.plus:''),f,tag,dis)
+ return choice(itemIcon(o),(o.pin?'<b class="gold">★ </b>':'')+(worn(o)?'<b class="mint">装 </b>':'')+label(o),unknown(o)?'未識別':gearHint(o)||categories[kind(o)]+(o.plus?'　強化 ＋'+o.plus:''),f,tag,dis)
 }
 let bagTab=0,bagOffset=0;
 function inventory(tab=0,offset=0){
@@ -2889,7 +3013,7 @@ function detail(o){
   if(k==='escape'||o.id==='escapeJar')return confirmAction('迷宮を出る',returns(s.mode)?'使った道具以外の全品と所持金を預けます。':'この迷宮からは持ち出せません。','帰還する',()=>run(()=>use(o)),back);
   run(()=>use(o))
  };
- show(label(o),()=>'<div class="hero">'+icon(k)+'<div>'+info(o)+(o.seal?'　継承効果　'+seals[o.seal][1]+'。':'')+(o.plus?'　強化＋'+o.plus:'')+'<small>'+categories[k]+'　'+(unknown(o)?'未識別':price(o)+' G')+'</small></div></div>'+
+ show(label(o),()=>'<div class="hero">'+icon(itemIcon(o))+'<div>'+info(o)+(o.seal?'　継承効果　'+seals[o.seal][1]+'。':'')+(o.plus?'　強化＋'+o.plus:'')+'<small>'+categories[k]+'　'+(unknown(o)?'未識別':price(o)+' G')+'</small></div></div>'+
  (gearHint(o)?para('<b class="mint">'+gearHint(o)+'</b>'):'')+
  (o.pin?para('★ 保護中。売却・投棄・素材化・盗難を防ぐ。死亡・放棄では失う。'):'')+
  para('向き　'+aim+'　'+(enemy(trace(s.p,s.face,8).at(-1))&&seenMob(enemy(trace(s.p,s.face,8).at(-1)))?name(enemy(trace(s.p,s.face,8).at(-1))):''))+
@@ -3052,7 +3176,7 @@ function smith(back,shopMode=true){
  (!s.smelts?para('この階の火は消えた。'):!list.length?para('装備中の武器か盾と、同じ種類の保護していない予備が必要。'):list.map(o=>{
   let b=eq(kind(o)),{seal,plus:n}=fusion(b,o);
   let desc=label(b)+' → '+label({...b,plus:n,seal})+(seal?'　'+seals[seal][1]:'');
-  return choice(kind(o),'素材　'+label(o),desc,()=>confirmAction('素材を消費する',desc+'。'+label(o)+'は失われます。'+(b.seal&&seal!==b.seal?'今の継承効果は上書きされます。':''),'合成する',()=>{bindGear(b,o);close();refresh()},again),null,n===b.plus&&seal===b.seal)
+  return choice(itemIcon(o),'素材　'+label(o),desc,()=>confirmAction('素材を消費する',desc+'。'+label(o)+'は失われます。'+(b.seal&&seal!==b.seal?'今の継承効果は上書きされます。':''),'合成する',()=>{bindGear(b,o);close();refresh()},again),null,n===b.plus&&seal===b.seal)
  }).join('')),shopMode?back:null)
 }
 
@@ -3092,7 +3216,7 @@ function drillMenu(){
  pair(s.over?'':action('設定',settings),action('本編へ',()=>location.assign(location.pathname),'yes')),null,!!s.over)
 }
 
-setup();listen();
+loadWeaponArt();setup();listen();
 
 })();
 </script>

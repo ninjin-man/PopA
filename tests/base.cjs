@@ -88,4 +88,32 @@ for(const [id,m] of Object.entries(BASE.recipes)){
  assert(resale(stockItem(id))<Object.entries(m).reduce((sum,[mat,n])=>sum+basePrice(mat)*n,0))
 }
 console.log('Shops, IC, forge, skills, church, orders, delivery and mode limits OK');
+const combine=(a,b,consent=false)=>combineStored(a,b,JSON.stringify(fusionPlan(a,b)),consent);
+for(const pin of [false,true])for(const protectedDonor of [false,true]){
+ reset();finish('return','test');
+ shelve({...make('sword'),plus:2,seal:'club',pin,ic:pin});
+ shelve({...make('spear'),plus:6,pin:protectedDonor,ic:!pin});
+ const [a,b]=stockpile(),key=a.key;
+ assert(!fusionPlan(a,a));assert.equal(fusionPlan(a,b).result.seal,'spear');
+ if(protectedDonor)assert(!combine(a,b));
+ BASE.fusionFee=10;assert(!combine(a,b,true));book.bank=20;
+ const preview=JSON.stringify(fusionPlan(a,b));a.plus=0;b.plus=0;
+ assert(!combineStored(a,b,preview,true));assert.equal(funds(),20);
+ a.plus=2;b.plus=6;
+ assert(combine(a,b,true));assert(!combine(a,b,true));assert.equal(funds(),10);
+ assert.equal(a.plus,8);assert.equal(a.key,key);assert.equal(a.id,'sword');assert.equal(a.seal,'spear');
+ assert.equal(a.pin,pin);assert.equal(a.ic,pin);assert.equal(stockpile().length,1);
+ assert(save());load();assert.equal(stockpile()[0].key,key);assert.equal(stockpile().length,1)
+}
+BASE.fusionFee=0;reset();finish('return','test');
+for(let i=0;i<BASE.capacity;i++)shelve(make('bronzeShield'));
+shelve(make('bronzeShield'));shelve(make('sword'));shelve(make('fortuneBracelet'));
+let [shield,other,ring]=book.base.overflow;
+assert(!fusionPlan(shield,other));assert(!fusionPlan(shield,ring));
+assert(combine(shield,book.base.store[0]));assert.equal(shield.plus,1);assert(book.base.store.includes(shield));
+shield.plus=8;assert(!fusionPlan(shield,book.base.store[0]));
+shelve(make('dragonShield'));assert(save());assert(combine(shield,stockpile().at(-1)));
+localStorage.setItem=()=>{throw Error('quota')};assert(!save());localStorage.setItem=write;blocked=false;load();
+assert(!stockpile().find(o=>o.key===shield.key).seal);assert.equal(stockpile().at(-1).id,'dragonShield');
+console.log('Town fusion, protection, overflow, rollback and no-op rejection OK');
 })();`,{crypto:require('node:crypto').webcrypto,console,assert,localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)}});
