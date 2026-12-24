@@ -344,7 +344,7 @@ const modes={
  deep:['忘却の縦穴',30,'持ち込みなし。草・巻物・腕輪の多くは未識別で始まる。'],
  daily:['今日の遺跡',9,'日本時間で毎日変わる共通の地形。装備の継承なし。'],
  snares:['罠師の回廊',9,'持込・持帰なし。見える罠を拾い、敵に踏ませよう。'],
- abyss:['無明の深淵',99,'持ち込みなし。三十三階ごとに強敵が待つ長い旅。']
+ abyss:['無明の深淵',99,'持込・持帰なし。未識別の道具を見極め、六つの灯を選ぶ。33・66・99階に守り手。']
 };
 const themes=['苔灯の回廊','水晶の洞','茜の炉跡','月白の庭','星喰いの神殿'];
 const beasts={
@@ -368,6 +368,33 @@ const beasts={
  king:['星喰いの王',90,11,125,'星を落とし、傷を負うと眷属を呼ぶ。']
 };
 const ranks=['rat rat bud bat runner','bat bud hungry archer thief','tank leech spitter archer thief','mist flare alarm leech tank','priest warden mist flare spitter'];
+// Versioned on departure. Old expeditions keep their original rolls until settlement.
+const ABYSS={
+ gifts:[4,9,16,26,41,61],lampCost:4,foodEvery:4,forgeEvery:6,forgeStart:4,xpStart:18,xpStep:4,
+ // Last floor, bonus attack, bonus HP, encounters (repeated entries are weights).
+ bands:[
+  [3,0,0,'rat rat bat bud runner'],
+  [6,1,2,'bat bud hungry rat archer'],
+  [10,3,4,'tank bat thief hungry archer bud'],
+  [15,4,6,'tank archer leech thief bat'],
+  [21,5,7,'hungry mist tank flare bud'],
+  [27,5,9,'archer thief leech tank alarm'],
+  [33,5,9,'warden flare tank mist runner'],
+  [39,4,8,'hungry tank spitter thief leech'],
+  [46,3,7,'mist flare alarm tank archer'],
+  [54,3,6,'warden priest leech tank thief'],
+  [61,2,5,'spitter flare hungry tank mist'],
+  [66,2,4,'priest warden archer flare tank'],
+  [73,1,3,'mist alarm tank leech thief'],
+  [80,1,3,'warden priest spitter tank hungry'],
+  [87,0,1,'flare archer mist alarm tank'],
+  [93,0,0,'leech priest tank spitter warden'],
+  [99,0,0,'warden flare mist priest spitter']
+ ].map(([end,attack,hp,pool])=>({end,attack,hp,types:pool.split(' ')}))
+};
+const abyssRun=()=>s.mode==='abyss'&&s.abyssRules===1,
+ abyssBand=()=>ABYSS.bands.find(b=>s.floor<=b.end),
+ inhabitants=()=>abyssRun()?abyssBand().types:ranks[s.biome].split(' ');
 const marks={spike:'針床',pit:'落とし穴',snare:'腹減りの罠',alarm:'鳴子',warp:'転移の罠'};
 const gifts={
  leaf:['若葉の灯','安全な歩行の回復が1増える'],iron:['鉱石の灯','守りが1増える'],star:['流星の灯','投げた物の威力が4増える'],
@@ -959,6 +986,7 @@ function newRun(mode='trail',seed=crypto.getRandomValues(new Uint32Array(1))[0],
  const start=mode==='daily'?Number(new Date(Date.now()+32400000).toISOString().slice(0,10).replaceAll('-','')):seed||1;
  s={mode,seed:start,rnd:start,end:modes[mode][1],over:'',floor:1,turn:0,uid:0,hp:24,max:24,lv:1,xp:0,food:100,gold:0,energy:3,kills:0,walks:0,
     weapon:0,shield:0,bracelet:0,bag:[],known:[],aliases:{},log:[],gifts:[],power:0,guard:0,quick:0,face:W,stock:[],dealt:false};
+ if(mode==='abyss'){s.abyssRules=1;s.energy=ABYSS.lampCost}
  for(let k of ['grass','scroll','bracelet',...(['deep','abyss'].includes(mode)?['staff','jar']:[])]){
   let aliases=shuffle('白藍琥珀珊瑚翡翠金銀紫紺紅黒桜雪桃'.split(''));
   for(let id of group(k))if((mode==='deep'||mode==='abyss'||chance(.42))&&!['identifyScroll','eyeHerb','lifeHerb'].includes(id))s.aliases[id]=aliases.pop()+({grass:'色の草',scroll:'印の巻物',bracelet:'の腕輪',staff:'の杖',jar:'の壺'})[k]
@@ -972,6 +1000,10 @@ function spawn(p,k,boss=false){
  if(p===s.p||!on(p)||enemy(p))return;
  const [,hp,atk]=beasts[k],tier=s.scale-1,pressure=s.end>=30?Math.floor(s.floor/(s.end===30?8:22)):0,max=hp+Math.floor(tier*(boss?3.2:1.62)+(boss?s.biome*3:0)+pressure*(boss?6:1));
  let e={p,k,uid:++s.uid,hp:max,max,atk:atk+Math.floor(tier*.84)+(boss?s.biome:0)+pressure,boss,sleep:0,poison:0,slow:0,alert:0,cd:0,spell:[],cycles:0};
+ if(abyssRun()&&!boss){
+  const band=abyssBand();
+  e.atk+=band.attack;e.max+=band.hp;e.hp=e.max
+ }
  s.mobs.push(e);return e
 }
 function makeRooms(){
@@ -1039,30 +1071,45 @@ function floor(){
  Object.assign(s,{tiles:grid(),zones:grid(),seen:grid(),rooms:[],loot:[],mobs:[],features:[],traps:[],eye:false,secret:null,decoy:null,stock:[],local:0,locked:false,pending:'',face:W,ambush:0});
  makeRooms();s.salt=roll(65535);
  let home=s.rooms[0],last=s.rooms.at(-1),others=s.rooms.length===1?[home]:s.rooms.slice(1,-1);
+ const supply=abyssRun()&&f%ABYSS.foodEvery===0;
+ const forge=f>1&&!s.boss&&(abyssRun()?(f-ABYSS.forgeStart)%ABYSS.forgeEvery===0:f%3===1);
  let spots=r=>r.spots.filter(isFree),free=r=>pick(spots(r)),all=()=>free(pick(s.rooms.slice(1))||home);
  function put(p,id,n=1){if(isFree(p))s.loot.push({...make(id,n),p})}
  if(f===1){
   put(s.p-2-W,'sword');put(s.p+2+W*2,'rice');
   spawn(s.p+3-W*2,'bud');spawn(s.p-3+W*2,'rat')
+ }else if(abyssRun()){
+  if(supply)put(pick(spots(home).filter(p=>dist(p,s.p)<=3)),pick(['bigRice','driedMeat','hardBread']));
+  else if(chance(.48))put(free(home),pick(['berry','potion','stone','identifyScroll']));
  }else if(chance(.7))put(free(home),pick(['berry','potion','rice','stone']),1);
  if(s.boss){spawn(s.exit-W,s.boss,true);put(free(home),'healJar');put(free(home),'lightningStaff')}
  if(f%3===2||s.boss){
   s.features.push({k:'shop',p:free(home)});s.stock=['bigRice','potion','identifyScroll',pick(group('weapon')),pick(group('shield')),pick(group('staff')),pick(group('jar'))].map(id=>make(id))
  }
- if(f%3===1&&f>1&&!s.boss)s.features.push({k:'forge',p:free(home)});
+ if(forge)s.features.push({k:'forge',p:free(home)});
  if(f%3===0&&!s.boss)s.features.push({k:'spring',p:free(pick(others))});
  if(s.layout==='十字路'){
   let r=pick(others.filter(r=>r.id!==4));
   put(free(r),randomId(true));put(free(r),'coins',50+f);
   let p=free(r);if(p)s.traps.push({p,k:'alarm',shown:false})
  }
- if(s.rooms.length===1)for(let n=0;n<14;n++)spawn(all(),pick(ranks[s.biome].split(' ')));
+ if(s.rooms.length===1){
+  if(abyssRun()){
+   // Keep a safe opening and stagger pursuit across the open hall.
+   const places=shuffle(spots(home).filter(p=>dist(p,s.p)>=9));
+   const melee=inhabitants().filter(k=>!['archer','spitter','alarm'].includes(k));
+   for(let n=0;n<7+Math.floor(f/30);n++){
+    const e=spawn(places.pop(),pick(n<2?inhabitants():melee));
+    if(e&&n>=4)e.sleep=12+(n-4)*4
+   }
+  }else for(let n=0;n<14;n++)spawn(all(),pick(inhabitants()))
+ }
  if(s.rooms.length>1&&f>2&&!s.boss&&chance(.22)){
   let r=pick(others);s.ambush=room(r.c);
-  for(let i=0;i<4;i++){let e=spawn(free(r),pick(ranks[s.biome].split(' ')));if(e)e.sleep=50}
+  for(let i=0;i<4;i++){let e=spawn(free(r),pick(inhabitants()));if(e)e.sleep=50}
   for(let i=0;i<3;i++)put(free(r),randomId(true))
  }
- let types=ranks[s.biome].split(' ');if(f===1)types=['rat','bat','bud','runner'];
+ let types=inhabitants();if(f===1)types=['rat','bat','bud','runner'];
  for(let r of s.rooms.slice(1)){
   if(r===last&&s.boss||s.ambush===room(r.c))continue;
   for(let j=0,n=1+roll(f<3?2:3);j<n;j++)spawn(free(r),pick(types))
@@ -1070,9 +1117,10 @@ function floor(){
  for(let i=0;i<5+roll(4);i++){
   let id=randomId();put(all(),id,itemDefs[id].kind==='throw'?2+roll(4):1)
  }
- put(all(),pick(['hardBread','bigRice','driedMeat','royalMeal']));put(all(),'coins',18+roll(26)+f);
+ if(!supply)put(all(),pick(['hardBread','bigRice','driedMeat','royalMeal']));
+ put(all(),'coins',18+roll(26)+(abyssRun()?Math.floor(f/8):f));
  if(f===1)put(all(),'bronzeShield');
- if(f%3===1&&f>1&&!s.boss)put(free(home),pick(Object.keys(seals)));
+ if(forge)put(free(home),pick(Object.keys(seals)));
  if(f%2===0)put(all(),pick(['forgeJar','changeJar','lifeHerb','powerScroll']));
  for(let i=0;i<3+roll(4);i++){
   let p=all();if(isFree(p))s.traps.push({p,k:pick(s.boss?['spike','warp','snare']:Object.keys(marks)),shown:false})
@@ -1092,9 +1140,9 @@ const eq=k=>s.bag.find(o=>o.uid===s[k]),worn=o=>['weapon','shield','bracelet'].s
  band=k=>eq('bracelet')?.durability!==0&&itemDefs[eq('bracelet')?.id]?.braceletEffect===k,
  atk=()=>3+(resonance()?1:0)+(eq('weapon')?.evolved?2:0)+(s.beast?2:0)-(s.weak?1:0)+(s.hp<=s.max/3?bonus('low'):0)+Math.floor(Math.min(s.lv,24)*.56+Math.max(0,s.lv-24)*.32)+(itemDefs[eq('weapon')?.id]?.attack||0)+(eq('weapon')?.plus||0)+2*gift('sun')+band('power')+2*band('curse')+(s.power?2:0),
  def=()=>(resonance()?1:0)+(eq('shield')?.evolved?2:0)+bonus('def')+Math.floor((s.lv-1)/7)+(itemDefs[eq('shield')?.id]?.defense||0)+(eq('shield')?.plus||0)+gift('iron')+band('guard')+(s.guard?2:0),
- need=()=>7+s.lv*5,nearest=()=>s.mobs.filter(seenMob).sort((a,b)=>dist(a.p,s.p)-dist(b.p,s.p)),
+ need=()=>7+s.lv*5+(abyssRun()?Math.max(0,s.lv-ABYSS.xpStart)*ABYSS.xpStep:0),nearest=()=>s.mobs.filter(seenMob).sort((a,b)=>dist(a.p,s.p)-dist(b.p,s.p)),
  hazard=()=>s.mobs.some(e=>seenMob(e)&&(dist(e.p,s.p)<=3||e.spell.length||['archer','spitter'].includes(e.k))),
- pot=()=>3-gift('ash');
+ pot=()=>(abyssRun()?ABYSS.lampCost:3)-gift('ash');
 function heal(n){const a=s.hp;s.hp=Math.min(s.max,s.hp+n);if(s.hp>a)fx(s.p,'heal','+'+(s.hp-a))}
 function feed(n){s.food=clamp(s.food+n,0,100)}
 function finish(outcome,cause){
@@ -1115,7 +1163,7 @@ function hit(e,n,t='hit',track=true){
  if(e.hp>0&&e.power==='split'&&!e.split&&!e.seal&&e.hp<=e.max/2&&s.mobs.length<24){const child=summon(e.p,e.k);if(child){e.split=true;child.hp=Math.ceil(e.hp/2);fx(child.p,'aura','分裂')}}
  if(e.hp>0){say(name(e)+'に '+n+' ダメージ。');return}
  s.mobs.splice(s.mobs.indexOf(e),1);s.kills++;let xp=Math.ceil((beasts[e.k][3]+Math.floor(s.scale*.8))*(band('fortune')?1.25:1));
- s.xp+=xp;s.energy=Math.min(6,s.energy+1+(hasSeal('shortSword')&&chance(.35)?1:0));if(hasSeal('club'))feed(1);s.gold+=e.k==='runner'?64:3+roll(6)+Math.floor(s.floor/2);
+ s.xp+=xp;s.energy=Math.min(6,s.energy+1+(hasSeal('shortSword')&&chance(.35)?1:0));if(hasSeal('club'))feed(1);s.gold+=e.k==='runner'?64:abyssRun()?1+roll(4):3+roll(6)+Math.floor(s.floor/2);
  fx(e.p,'vanish','',e.p,e.k);say(name(e)+'を倒した。経験値 +'+xp,'gold');
  if(e.stolen){if(!add(e.stolen))place(e.stolen,e.p);say('盗まれた品を取り戻した！','gold')}
  if(e.k==='bud')feed(4);
@@ -1211,7 +1259,8 @@ function descend(pit=false){
  if(s.visit)say('裏商人が出張中。メニューで依頼品を受け取れます。','gold');
  say((pit?'落とし穴で ':'')+themes[s.biome]+'・地下'+s.floor+'階','gold');
  if(s.boss)say('守り手を倒すと階段が開く。','red');
- if((s.floor-1)%3===0&&s.gifts.length<Object.keys(gifts).length){
+ const offerGift=abyssRun()?ABYSS.gifts.includes(s.floor):(s.floor-1)%3===0;
+ if(offerGift&&s.gifts.length<Object.keys(gifts).length){
   s.offer=shuffle(Object.keys(gifts).filter(k=>!gift(k))).slice(0,3);s.pending='gift'
  }
 }
@@ -1397,7 +1446,7 @@ function tick(skip=false){
  if(s.decoy&&!--s.decoy.turns)s.decoy=null;
  for(const k of ['dizzy','float','beast','weak','mask'])if(s[k])s[k]--;if(s.power)s.power--;if(s.quick)s.quick--;
  if(!s.over&&s.local%70===0&&s.mobs.length<18){
-  let r=pick(s.rooms.filter(r=>dist(r.c,s.p)>8));if(r){let p=pick(r.spots.filter(isFree));if(p)spawn(p,pick(ranks[s.biome].split(' ')))}
+  let r=pick(s.rooms.filter(r=>dist(r.c,s.p)>8));if(r){let p=pick(r.spots.filter(isFree));if(p)spawn(p,pick(inhabitants()))}
  }
  reveal()
 }
@@ -1559,7 +1608,7 @@ function use(o,t){
  if(['blast','quake','blastLocal'].includes(a))for(let e of [...s.mobs])if(a==='blast'||near(s.p,e.p))hit(e,a==='blast'?5:a==='quake'?8:blastLocal(),'magic');
  if(a==='food')feed(50);
  if(a==='guard')s.guard=5;
- if(a==='summon')for(let i=0;i<2;i++)summon(s.p,pick(ranks[s.biome].split(' ')));
+ if(a==='summon')for(let i=0;i<2;i++)summon(s.p,pick(inhabitants()));
  take(o);tick()
 }
 function trade(o,buy){
@@ -3193,7 +3242,7 @@ function menu(){
  if(practice)return drillMenu();
  if(s.over)return town();
  show('未知の迷宮',()=>summary()+(s.visit?action('裏商人から受け取る',fieldDelivery,'yes'):'')+sub(modes[s.mode][0]+(s.layout?' ・ '+s.layout:''))+
- para(s.boss&&bossAlive()?'守り手を倒し、階段の封印を解こう。':modes[s.mode][2])+
+ para(s.boss&&bossAlive()?'守り手を倒し、階段の封印を解こう。':s.mode==='abyss'&&!abyssRun()?'以前のルールで冒険中。33・66・99階に守り手。':modes[s.mode][2])+
  '<div class="split">'+[action('探索操作',explore),action('旅の手帳',journal),action('持ち物 '+s.bag.length+'/'+CAP,()=>inventory()),action('全体地図',mapDialog),action('冒険の記録',historyDialog),action('図鑑',()=>catalog()),action('遊び方',help),action('設定',settings),action('戦績',records),action('冒険を放棄',()=>confirmAction('冒険を放棄','所持品と所持金を失います。帰還の紋なら安全に戻れます。','放棄する',()=>run(()=>finish('abandon','冒険放棄')),menu,true))].join('')+'</div>'+
  (s.gifts.length?sub('宿した灯')+s.gifts.map(k=>para(gifts[k].join('　'))).join(''):'')+
  '<small>'+(muteSave?'このブラウザで保存できません。':'自動保存＋予備記録　・　旅の種 '+s.seed)+'</small>')
@@ -3301,6 +3350,7 @@ function begin(k,back){
  function paint(offset=0){
   const plan=packPlan(k,keys,gold,kit);
   sheet(modes[k][0],()=>para(modes[k][2])+
+   (k==='abyss'?para('灯を選べるのは'+ABYSS.gifts.join('・')+'階。'+ABYSS.foodEvery+'階ごとに入口近くに食料。炉は'+ABYSS.forgeStart+'階から'+ABYSS.forgeEvery+'階ごと。'):'')+
    (free?sub('持ち出す金額　預金 '+book.bank+' G')+amountInput(gold):'')+
    (BASE.rules[k]==='ic'?para('初期支給なし。◆ 印の道具のみ。壺の中身も◆が必要です。'):choice('bag','初期支給 '+(kit?'あり':'なし'),'食料・回復薬・投げ石・杖',()=>toggle(null),kit?'✓':'追加'))+
    '<div class="dock">'+action('出発を確認　'+plan.slots+' / '+CAP+' 枠',confirmTrip,'yes',plan.slots>CAP)+'<small id="notice"></small></div>'+
@@ -3598,7 +3648,7 @@ function skills(){
  choice('herodown','残像','今いる場所に4手の間、魔物を引きつける幻を残す。',()=>run(()=>lamp('decoy')),'発動',s.energy<pot())+
  (s.gifts.length?sub('旅の加護')+s.gifts.map(k=>para(gifts[k].join('　'))).join(''):''))
 }
-function offers(){show('新しい灯をひとつ選ぶ',()=>para('この冒険が終わるまで加護が続く。')+s.offer.map(k=>choice('lamp',...gifts[k],()=>{close();chooseGift(k);refresh()})).join(''),null,true)}
+function offers(){show('新しい灯をひとつ選ぶ',()=>para('この冒険が終わるまで加護が続く。'+(abyssRun()?'　'+(s.gifts.length+1)+' / '+ABYSS.gifts.length+' 回目':''))+s.offer.map(k=>choice('lamp',...gifts[k],()=>{close();chooseGift(k);refresh()})).join(''),null,true)}
 function shop(sell=false){
  show('旅商人　'+s.gold+' G',()=>pair(action('買う',()=>shop(false),sell?'':'yes'),action('売る',()=>shop(true),sell?'yes':''),action('合成',()=>smith(()=>shop(sell)), '',!s.smelts))+
  para(sell?'装備中・保護中・支給品は売れない。まとめた物は一括で売却。':'売買ではターンが進まない。')+

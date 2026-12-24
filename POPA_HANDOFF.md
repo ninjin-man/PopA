@@ -1,6 +1,10 @@
-# PopA 開発引継書 ｜ 2026年12月14日
+# PopA 開発引継書 ｜ 2026年12月25日 06:53 JST
 
-## 現行版
+## 無明の深淵　確認版
+
+[調整値・試験結果](ABYSS_BALANCE.md) を参照。基準は 0c0e109。balance/abyss-20261225 の index.html で、新たに開始した無明の深淵だけに適用。旧セーブ継続と他の迷宮は従来の規則を使う。灯環の開始地点で帰還して街の「冒険に出る」から選択できる。独立追加72試行を含む自動試験通過。重大不具合なし、数値変更なし。実機評価と正式公開版の置換は未実施。確認版の保存領域を公開版と共用しない。
+
+## 公開版の記録（2026年12月14日）
 
 [公開版](https://ninjin-man.github.io/PopA/) ／ [旧版](https://ninjin-man.github.io/PopA/legacy.html) ／ [GitHub](https://github.com/ninjin-man/PopA)
 
