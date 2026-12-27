@@ -1,0 +1,184 @@
+// Local Node canvas tests, no browser emulation of layout or touch gestures.
+const fs=require('fs'),assert=require('assert/strict'),{createCanvas}=require('@napi-rs/canvas');
+const els={},mem=new Map(),document={getElementById(k){return els[k]??=Object.assign(createCanvas(k==='village'?144:320,k==='village'?43:360),{textContent:'',dataset:{},children:[],remove(){},classList:{toggle(){},add(){},remove(){}},style:{setProperty(){}},clientWidth:390,clientHeight:452,setAttribute(){},querySelectorAll(){return []}})},createElement:()=>createCanvas(32,32),querySelector(){return null},querySelectorAll(){return []}};
+let src=fs.readFileSync(process.env.GAME||'index.html','utf8').split('<script>')[1].split('</script>')[0];
+const section=s=>s.split('const jarArt=')[1].split('drawJarArt();')[0];
+assert.equal(section(src),section(fs.readFileSync('asset-review.html','utf8')));
+function tests(){
+ book.base=freshBase();restock();newRun('trail',818,false);book.motion=true;resize();s.aliases={};
+ for(let i=0;i<5;i++){
+  s.biome=i;dirty=true;draw(1240);
+  fs.writeFileSync('qa/floor'+i+'.png',field.toBuffer('image/png'))
+ }
+ const geometry=a=>{
+  const d=ctx(a).getImageData(0,0,32,32).data;
+  const points=new Set(),colors=new Set();
+  for(let i=0;i<1024;i++)if(d[i*4+3]){
+   points.add(i);colors.add(d.slice(i*4,i*4+3).join(','))
+  }
+  const edges=[...points].filter(i=>i%32===0||i%32===31||i<32||i>=992).length;
+  const comps=[];
+  while(points.size){
+   const q=[points.values().next().value];points.delete(q[0]);
+   for(const x of q)for(const n of [x+1,x-1,x+32,x-32])if(Math.abs(n%32-x%32)<2&&points.delete(n))q.push(n);
+   comps.push(q.length)
+  }
+  return {edges,n:colors.size,comps}
+ };
+ const jars=new Set();
+ for(const key of Object.keys(jarArt)){
+  const a=atlas[key==='unknown'?'jar':'jar_'+key],data=ctx(a).getImageData(0,0,32,32).data;
+  let foot=0;
+  for(let i=0;i<1024;i++){
+   const alpha=data[4*i+3];assert(alpha===255||alpha===0);
+   if(!alpha)continue;
+   foot=i>>5;
+   if([1,-1,32,-32].some(d=>!data[4*(i+d)+3]))
+    assert.deepEqual(Array.from(data.slice(4*i,4*i+3)),[16,15,35],key+' outline '+i)
+  }
+  const g=geometry(a);
+  assert(g.n<=6&&g.edges===0&&g.comps.length===1&&foot===27,key);
+  jars.add(data.join(','))
+ }
+ assert.equal(jars.size,15);
+ console.log('15 distinct vessels, 4-neighbor ink contour, 6-color limit, baseline 27 and matching review source OK');
+ const audit={};
+ for(const id of Object.keys(itemDefs)){audit[id]=geometry(atlas[itemIcon({id})])}
+ for(const id of Object.keys(atlas).filter(k=>k.startsWith('hero')||k in beasts||/step[01]$|strike$|ready$/.test(k)))audit[id]=geometry(atlas[id]);
+ for(const id of Object.keys(itemDefs)){
+  let v=audit[id];assert.equal(v.edges,0,id);assert.equal(v.comps.length,1,id);assert(v.n<=(kind({id})==='jar'?6:16),id)
+ }
+ for(const [id,v] of Object.entries(audit))if(id.startsWith('hero'))assert.equal(v.comps.length,1,id);
+ assert.equal(Object.keys(audit).filter(id=>id.startsWith('hero')).length,45);
+ fs.writeFileSync('qa/geometry.json',JSON.stringify(audit));
+ let set=new Set,ids=Object.keys(itemDefs);
+ for(let id of ids){
+  let o=make(id),k=itemIcon(o),a=atlas[k];assert(a,id);assert.equal(a.width,32,id);
+  let pix=ctx(a).getImageData(0,0,32,32).data;
+  let v=pix.filter((_,i)=>i%4===3);assert(v.every(b=>!b||b===255),id);assert(v.filter(Boolean).length>30,id);
+  let url=a.toDataURL();assert(!set.has(url),id);set.add(url);
+  s.bag=[o];inventory(0);detail(o);if(containerJar(o)){jarMenu(o);jarSelect(o,close)}
+ }
+ let poses=canvas(32*10,32*8),p=ctx(poses);p.imageSmoothingEnabled=false;
+ for(let i=0;i<10;i++){
+  s.bag=[];for(let k of ['weapon','shield']){let o=make(group(k)[i]);add(o);s[k]=o.uid}
+  for(const [j,d] of dirs.entries()){
+   s.face=d;s.turn=i;g.clearRect(0,0,64,64);traveler(30,32,i%2,i%3===2,0);p.drawImage(field,6,5,48,48,32*i,32*j,32,32);
+   paintEffect({type:'slash',start:0,end:100,model:eq('weapon').id,from:s.p,p:s.p+d},50,q=>80+32*(X(q)-X(s.p)),q=>80+32*(Y(q)-Y(s.p)))
+  }
+ }
+ fs.writeFileSync('qa/poses.png',poses.toBuffer('image/png'));
+ for(let k in beasts)for(let f of ['','step0','step1','ready','strike']){
+  let a=atlas[k+f];assert(a,k+f);assert.equal(a.width,32);assert.equal(a.height,32);
+  const rgba=ctx(a).getImageData(0,0,32,32).data;
+  assert(rgba.every((v,i)=>i%4!==3||v===0||v===255),k+f);
+ }
+ assert.equal(new Set(Object.values(plates).map(a=>a[1])).size,12);
+ finish('return','qa');s.atBase=true;
+ for(let id of ids)shelve(make(id));
+ for(let fn of [town,warehouse,materials,bankScreen,market,()=>market(true),smithy,strengthen,selectGear,libraryScreen,workshop,academy,church,broker,records,settings,help,catalog]){fn();assert($('content').innerHTML.length>10,fn.name)}
+ fs.writeFileSync('qa/village.png',$('village').toBuffer('image/png'));
+ // Invoke the same command callbacks as the sheet after locating the rendered label.
+ function press(text){
+  for(const m of $('content').innerHTML.matchAll(/<button ([^>]+)>([\s\S]*?)<\/button>/g)){
+   if(m[1].includes('disabled'))continue;
+   const label=m[2].replace(/<[^>]+>/g,'');
+   if(label===text||text instanceof RegExp&&text.test(label)){
+    let fn=commands[Number(m[1].match(/data-c="(\d+)"/)[1])];fn();assert(!blocked,$('heading').textContent);return fn
+   }
+  }
+  throw Error('Missing '+text+' in '+$('heading').textContent+' '+$('content').innerHTML.replace(/<[^>]+>/g,' ').slice(0,280))
+ }
+ book.base=freshBase();restock();newRun('trail',1234,false);s.mobs=[];s.loot=[];s.features=[];s.traps=[];s.aliases={};s.opened=true;book.motion=false;
+ for(const id of ['cacheJar','fusionJar','forgeJar','changeJar','ironSword','spear','potion','bigRice','ironShield','stone'])add(make(id,id==='stone'?4:1));
+ function openJar(name){inventory(0);press('壺');press(new RegExp('^'+name));press('壺の中身')}
+ const saved=()=>JSON.parse(localStorage.getItem(storage)).run;
+ assert(save());let raw=lastRaw;
+ for(const id of ['riskJar','healJar']){
+  const o=make(id);o.uses=id==='riskJar'?2:1;s.bag.push(o);detail(o);press('使う');
+  assert($('content').innerHTML.includes(id==='riskJar'?'呼び寄せ':'最後の1回'));press('やめる');s.bag.pop();
+  s.loot.push({...o,p:s.p});floorMenu(item(s.p));press('使う');assert($('content').innerHTML.includes(id==='riskJar'?'呼び寄せ':'最後の1回'));press('やめる');s.loot.pop();
+  assert.equal(raw,lastRaw);assert.equal(s.turn,0)
+ }
+ s.uid-=2;
+
+ inventory(0);press('複数選択');press(/^回復薬/);press(/^大きなおにぎり/);press('壺を選ぶ 2件');backTo();backTo();assert.equal(raw,lastRaw);
+ openJar('旅籠');press('複数選択');press(/^回復薬/);press(/^大きなおにぎり/);
+ let repeat=press('2件を入れる');assert.equal(saved().turn,1);repeat();assert.equal(saved().turn,1);
+ openJar('旅籠');press('中身の詳細');assert($('content').innerHTML.includes('回復薬'));backTo();press(/^回復薬/);assert.equal(saved().turn,2);
+ openJar('継火');press('入れる');press(/^鉄の剣/);
+ const donor=s.bag.find(i=>i.id==='spear'),base=s.bag.find(i=>i.id==='fusionJar').contents[0];
+ base.plus=8;donor.plus=2;openJar('継火');press('入れる');assert($('content').innerHTML.includes('＋3 は失われ'));
+ donor.plus=-2;openJar('継火');press('入れる');assert($('content').innerHTML.includes('強化値が下がり'));delete base.plus;delete donor.plus;
+ openJar('継火');press('入れる');assert($('content').innerHTML.includes('正面の2マス'));assert.equal(saved().turn,3);press(/^長槍/);
+ assert.equal(saved().bag.find(i=>i.id==='fusionJar').contents[0].seal,'spear');
+ openJar('鍛冶');press('入れる');press(/^鉄の盾/);assert.equal(saved().bag.find(i=>i.id==='forgeJar').contents[0].plus,1);
+ inventory(0);press(/^変化の壺/);press('入れる');press(/^投げ石/);assert.equal(saved().bag.find(i=>i.id==='stone').n,3);
+ let data=decode(lastRaw);assert(data);book=data.book;s=data.run;reveal();openJar('継火');press('割って床に出す');press('割る');assert(saved().loot.some(i=>i.seal==='spear'));assert.equal(saved().turn,7);
+ inventory(0);press(/^投げ石/);press('壺に入れる');press(/^旅籠/);assert.equal(saved().turn,8);
+ openJar('旅籠');press('壺の中から使う');press(/^大きなおにぎり/);assert.equal(saved().turn,9);assert.equal(saved().bag.find(o=>o.id==='cacheJar').contents.length,1);
+ openJar('旅籠');press('入れる');press(/^回復薬/);
+ openJar('旅籠');press('全て取り出す');assert.equal(saved().turn,11);assert.equal(saved().bag.find(o=>o.id==='cacheJar').contents.length,0);
+ finish('return','ui');s.atBase=true;assert(save());warehouse('壺');press(/^鍛冶/);press('壺を割って中身を倉庫へ');let again=press('割る');again();assert.equal(stockpile().filter(i=>i.id==='ironShield'&&i.plus===1).length,1);assert(decode(lastRaw));
+ console.log('Menu command path: cancel/replay, batch, inspect, withdraw, fusion, forging, change, save and warehouse OK')
+ // Real game handlers with deterministic pointer stubs. No assertions on Safari dispatch.
+ newRun('trail',226,false);s.mobs=[];s.loot=[];s.traps=[];s.features=[];s.aliases={};s.bag=[];s.opened=true;
+ const change=make('changeJar'),nut=make('sleepNut',5);change.jarCap=3;add(change);add(nut);
+ inventory(0);press(/^変化の壺/);press('入れる');press(/^眠り木の実/);
+ assert(!dialog);assert.equal(change.contents.length,1);assert.equal(nut.n,4);assert.equal(saved().turn,1);assert(decode(lastRaw));
+ const ident=make('identifyJar');add(ident);s.aliases.herb='赤い草';s.known=s.known.filter(k=>k!=='herb');
+ let herb1=make('herb'),herb2=make('herb');add(herb1);add(herb2);assert(!batchPlan(ident,[herb1,herb2]));
+ s.aliases.potion='青い薬';s.known=s.known.filter(k=>k!=='potion');const pot=make('potion');add(pot);
+ commitInto(ident,[herb1,pot]);assert.equal(ident.contents.length,2);assert.equal(saved().turn,2);
+ console.log('sleepNut 5 to 4 without dialog, two identifications, duplicate rejection OK')
+ for(const type of ['cacheJar','changeJar','forgeJar','fusionJar']){
+  newRun('trail',225,false);s.mobs=[];s.loot=[];s.traps=[];s.features=[];s.aliases={};s.bag=[];s.opened=true;
+  let j=make(type),a=make('ironSword'),b=make('spear');[j,a,b].forEach(o=>add(o));
+  assert(!batchPlan(j,[a,a]));b.pin=true;assert(!batchPlan(j,[a,b]));b.pin=false;
+  let prev=JSON.stringify(s);assert(batchPlan(j,[a,b]));assert.equal(prev,JSON.stringify(s));
+  inventory(0);press('複数選択');press(/^鉄の剣/);press(/^長槍/);press('壺を選ぶ 2件');press(new RegExp('^'+baseName(j)));
+  assert.equal(saved().turn,1);assert.equal(jarUsed(j),2);assert(decode(lastRaw));
+  if(type==='fusionJar')assert(j.contents[0].seal==='spear'&&j.contents[0].id==='ironSword');
+  if(type==='cacheJar'){openJar('旅籠');press('選んで出す');press('上から選択');press('2件を出す');assert.equal(j.contents.length,0);assert.equal(saved().turn,2)}
+ }
+ inventory(0);press('複数選択');press('上から選択');press('まとめて保護');assert(s.bag.every(o=>o.pin));
+ inventory(0);press('複数選択');press('上から選択');press('まとめて保護解除');assert(s.bag.every(o=>!o.pin));close();
+ const events={},docEvents={};
+ document.addEventListener=(k,f)=>docEvents[k]=f;
+ window.addEventListener=(k,f)=>events[k]=f;
+ const pad=$('pad'),buttons=[...dirs,0].map(d=>({
+   dataset:{d},closest:k=>k==='#pad'?pad:null,events:{},classList:{add(){},remove(){},toggle(){}},
+   getBoundingClientRect:()=>({left:0,top:0,right:46,bottom:46}),
+   addEventListener(k,f){this.events[k]=f}
+ }));
+ pad.children=buttons;pad.querySelectorAll=()=>buttons;
+ const evt=(target,primary=true)=>({button:0,isPrimary:primary,pointerId:primary?41:42,target,preventDefault(){},stopImmediatePropagation(){}});
+ function pressDown(b){let e=evt(b);docEvents.pointerdown(e);b.onpointerdown(e)}
+ function release(b){b.events.pointerup(evt(b))}
+ function resetPad(){
+  close();stop();newRun('trail',818,false);s.opened=true;s.loot=[];s.mobs=[];s.traps=[];s.features=[];s.water=[];s.air=[];s.stock=[];s.food=70;
+  s.aliases={};s.hp=s.max;book.motion=false;book.music=false;book.sound=false;reveal()
+ }
+ resetPad();listen();
+ for(const b of buttons){
+  resetPad();const start=s.p;
+  $('face').onclick();pressDown(b);release(b);assert.equal(s.turn,0);assert.equal(s.p,start);
+  if(b.dataset.d)assert.equal(s.face,b.dataset.d);
+  pressDown(b);release(b);assert.equal(s.turn,1);assert.equal(s.p,start+b.dataset.d);assert(!hold)
+ }
+ resetPad();const east=buttons[4];pressDown(east);assert(hold);assert.equal(hold._idleTimeout,500);
+ east.onpointermove({...evt(east),clientX:62,clientY:16});assert(!hold);release(east);
+ for(const name of ['pointercancel','lostpointercapture','blur','pagehide','secondary']){
+  resetPad();pressDown(east);assert(hold);
+  if(name==='secondary')docEvents.pointerdown(evt(east,false));
+  else if(name in events)events[name]();else east.events[name](evt(east));
+  assert(!hold,name);assert.equal(s.turn,1);release(east)
+ }
+ for(const event of ['selectstart','dragstart','touchstart']){
+  let stopped=false;docEvents[event]({target:{closest:k=>k==='footer'},cancelable:true,preventDefault(){stopped=true}});assert(stopped,event)
+ }
+ resetPad();s.traps=[{k:'spike',p:s.p+1,shown:true}];pressDown(east);release(east);assert(dialog);assert(!hold);assert.equal(s.turn,0);
+ backTo?.();close();stop();console.log('Input callbacks: eight directions, wait, aim, 500ms timer, drag, secondary, pointercancel, lost capture, blur, pagehide and trap stop OK')
+ console.log(ids.length,'distinct 32px items, binary alpha, all details, 80 poses,',Object.keys(beasts).length,'enemy sets (5 poses each), 5 biomes, 12 traps, 18 menu builders OK')
+}
+new Function('fs','assert','document','window','location','localStorage','setInterval',src.replace('loadWeaponArt();setup();listen();','('+tests+ ')()'))(fs,assert,document,{addEventListener(){}},{search:''},{getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v),removeItem:k=>mem.delete(k)},()=>{})

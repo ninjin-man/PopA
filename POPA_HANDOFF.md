@@ -1,3 +1,11 @@
+# PopA 開発引継書 ｜ 2026年12月27日 23:47 JST
+
+[公開版](https://ninjin-man.github.io/PopA/) ／ [歩行練習](https://ninjin-man.github.io/PopA/?practice=walk)
+
+現行の主人公は黒髪の旅人。攻撃モーションはSpriteMaker側の検討課題。迷宮内の複数選択・壺・ログは [UI設計](UI_DESIGN.md) 冒頭を参照。Node と @napi-rs/canvas で node tests/render.cjs と node tests/walk.cjs を実行。入力イベントは模擬。iPhone実機での拡大鏡の抑止は未確認。
+
+## 旧版記録
+
 # PopA 開発引継書 ｜ 2026年12月14日
 
 ## 現行版
