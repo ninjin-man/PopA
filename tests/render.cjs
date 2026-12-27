@@ -204,6 +204,51 @@ function tests(){
  fresh();s.features=[{p:s.p,k:'shop'}];s.gold=500;s.stock=[make('rice')];shop();
  const cost=quote(s.stock[0]);const againBuy=press(/Gで買う/);againBuy();assert.equal(s.gold,500-cost);assert.equal(s.bag.length,1);
  press('売る');press(/Gで売る/);assert(!s.bag.length);assert.equal(saved().turn,0);
+ // 8 directions, corners, blocked routes, exchange, separation and floor notices.
+ function pairStart(){
+  fresh();s.friend={hp:32,lv:1,follow:true};s.companionPos=s.p-1;s.water=[];s.air=[];s.stock=[];s.leave=false;book.motion=true;
+  for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)s.tiles[s.p+y*W+x]=1;
+  reveal()
+ }
+ for(const d of dirs){
+  pairStart();const p=s.p;s.companionPos=p-d;
+  run(()=>move(d));assert.equal(s.p,p+d);assert.equal(s.companionPos,p);
+  const walk=flying.find(v=>v.model==='ally');assert(walk&&walk.from===p-d&&walk.p===p);
+  for(const phase of [0,.15,.4,.85,1])draw(walk.start+phase*(walk.end-walk.start));
+  run(()=>move(-d));assert.equal(s.companionPos,p+d);assert.equal(s.turn,2);
+  assert.equal(decode(lastRaw).run.companionPos,p+d)
+ }
+ pairStart();const startPoint=s.p;
+ s.tiles[s.p-W-1]=0;run(()=>move(-W));assert.equal(s.companionPos,startPoint);
+ run(()=>move(1));assert.equal(s.companionPos,startPoint-W);
+ pairStart();s.companionPos=s.p-2;const origin=s.companionPos;
+ for(const d of dirs)s.tiles[origin+d]=0;
+ companion();assert.equal(s.companionPos,origin);
+ pairStart();const at=s.companionPos;
+ const mob=spawn(at-1,'bud');travelMob(mob,at);assert.equal(mob.p,at-1);assert(!spawn(at,'rat'));
+ s.friend.follow=false;const beforeHP=mob.hp;companion();assert(mob.hp<beforeHP);assert.equal(s.companionPos,at);
+ pairStart();const prev=s.companionPos;warpWho(s);companion();assert(dist(prev,s.companionPos)<=1);
+ pairStart();s.bag=Array.from({length:CAP},()=>make('ironSword'));
+ s.loot=[{...make('shard'),p:s.p+1}];run(()=>move(1));
+ assert($('underfoot').textContent.includes('星の欠片'));assert(s.log.some(([m])=>m.includes('星の欠片')&&m.includes('いっぱい')));
+ say('1');say('2');hud();assert($('underfoot').textContent.includes('星の欠片'));
+ run(()=>move(-1));assert(!$('underfoot').textContent);
+ pairStart();s.leave=true;s.aliases.potion='琥珀色の薬';s.known=s.known.filter(i=>i!=='potion');
+ s.loot=[{...make('potion'),p:s.p+1}];run(()=>move(1));assert.equal($('underfoot').textContent,'足元　琥珀色の薬');
+ s.leave=false;run(()=>move(-1));run(()=>move(1));assert(!$('underfoot').textContent);assert(s.bag.some(i=>i.id==='potion'));
+ pairStart();const ware={...make('stone',4),p:s.p+1};s.stock=[ware];run(()=>move(1));assert($('underfoot').textContent.includes('×4'));assert($('underfoot').textContent.includes(quote(ware)+' G'));
+ console.log('Ally steps, swaps, turns, blocking, combat, separation, reload and named floor items OK');
+ let walked=0;
+ for(let i=1;i<=20;i++){
+  newRun('trail',i*997,false);s.friend={hp:32,lv:1,follow:true};s.companionPos=allyStart();s.leave=true;s.mobs=[];s.traps=[];s.ambush=0;
+  const path=route(s.p,s.exit);
+  for(const q of path){
+   const oldHero=s.p,oldFriend=s.companionPos;effects=[];move(q-oldHero);
+   assert.equal(s.companionPos,oldHero);assert(near(oldFriend,s.companionPos));assert.equal(s.p,q);walked++
+  }
+  descend();assert(near(s.p,s.companionPos));assert(!enemy(s.companionPos))
+ }
+ console.log(walked,'consecutive follower steps on 20 generated routes including corners and stairs OK');
  const events={},docEvents={};
  document.addEventListener=(k,f)=>docEvents[k]=f;
  window.addEventListener=(k,f)=>events[k]=f;

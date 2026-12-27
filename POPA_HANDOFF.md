@@ -1,6 +1,8 @@
-# PopA 開発引継書 ｜ 2026-12-28 00:48 JST
+# PopA 開発引継書 ｜ 2026-12-28 01:18 JST
 
 [公開版](https://ninjin-man.github.io/PopA/) ／ [歩行練習](https://ninjin-man.github.io/PopA/?practice=walk)
+
+同行者は通常1ターン1歩。足元に残った品の名前を常時表示。2026-12-28 01:18 JST に tests/render.cjs を拡張。保存キーと形式を維持。
 
 投げる操作は手持ちと足元の両方で即実行。壺の注意は操作前に表示し、通常の合成は比較画面から実行する。保存形式は変更なし。詳細は [UI設計](UI_DESIGN.md) 冒頭を参照。
 
