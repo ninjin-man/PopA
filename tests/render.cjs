@@ -106,9 +106,10 @@ function tests(){
  const saved=()=>JSON.parse(localStorage.getItem(storage)).run;
  assert(save());let raw=lastRaw;
  for(const id of ['riskJar','healJar']){
-  const o=make(id);o.uses=id==='riskJar'?2:1;s.bag.push(o);detail(o);press('使う');
-  assert($('content').innerHTML.includes(id==='riskJar'?'呼び寄せ':'最後の1回'));press('やめる');s.bag.pop();
-  s.loot.push({...o,p:s.p});floorMenu(item(s.p));press('使う');assert($('content').innerHTML.includes(id==='riskJar'?'呼び寄せ':'最後の1回'));press('やめる');s.loot.pop();
+  const o=make(id);o.uses=id==='riskJar'?2:1;s.bag.push(o);detail(o);
+  const tip=id==='riskJar'?'呼び寄せ':'最後の1回';
+  assert($('content').innerHTML.includes(tip));close();s.bag.pop();
+  s.loot.push({...o,p:s.p});floorMenu(item(s.p));assert($('content').innerHTML.includes(tip));close();s.loot.pop();
   assert.equal(raw,lastRaw);assert.equal(s.turn,0)
  }
  s.uid-=2;
@@ -163,6 +164,46 @@ function tests(){
  press(/^大きなおにぎり/);press('食べる');assert.equal(s.turn,2);assert(s.food>30);
  assert.equal(saved().bag.length,20);assert.equal(saved().bag.find(o=>o.id==='cacheJar').contents.length,2);assert(decode(lastRaw));
  console.log('Simple UI: main commands, ordered selection, fill to capacity, full-bag meal and persistence OK');
+ // Use the rendered command callbacks, not toss/use directly.
+ function fresh(){
+  close();newRun('trail',818,false);s.bag=[];s.loot=[];s.traps=[];s.mobs=[];s.features=[];s.stock=[];s.aliases={};s.opened=true;
+  s.face=dirs.find(d=>step(s.p,d));assert(s.face);reveal()
+ }
+ for(const ground of [false,true])for(const id of ['shard','ironSword','ironShield','relic','stone','cacheJar']){
+  fresh();const o=make(id,id==='stone'?4:1);
+  if(ground){s.loot.push({...o,p:s.p});groundDialog()}else{
+   add(o);inventory();press(new RegExp('^'+baseName(o)));
+   if(containerJar(o)){press('その他');press('投げる・置く・保護など')}
+  }
+  const repeat=press(/^投げる/);assert(!dialog,id);assert.equal(saved().turn,1);repeat();assert.equal(s.turn,1);
+  if(id==='stone')assert.equal((ground?item(s.p):s.bag[0]).n,3);
+  else assert(ground?!item(s.p)||id==='cacheJar':!s.bag.includes(o));
+  assert(decode(lastRaw))
+ }
+ for(const ground of [false,true])for(const id of ['riskJar','healJar']){
+  fresh();const o=make(id);o.uses=1;
+  if(ground){s.loot.push({...o,p:s.p});groundDialog()}else{add(o);detail(o)}
+  press('使う');assert(!dialog);assert.equal(saved().turn,1);assert(!s.bag.includes(o)&&!item(s.p))
+ }
+ fresh();const locked=make('ironSword');locked.pin=true;add(locked);detail(locked);
+ assert.throws(()=>press(/^投げる/),/Missing/);assert.equal(s.turn,0);
+ fresh();add(make('rice'));wanderer();press(/と解呪の巻物を交換/);assert(s.exchange&&s.bag.some(i=>i.id==='purify'));assert.equal(saved().turn,1);
+ fresh();s.gold=1000;const lot=make('rice');lot.reserved=true;lot.p=s.p;s.stock=[lot];basket();const payAgain=press(/^支払う/);payAgain();assert.equal(s.gold,1000-quote(lot));assert.equal(saved().turn,1);
+ sellMany([lot.uid]);press(/G で売る/);assert(!dialog);assert(!s.bag.length);
+ fresh();finish('return','QA');s.atBase=true;book.base=freshBase();restock();book.bank=10000;assert(save());
+ bankScreen();$('amount').value='20';const twice=press('引き出す');twice();assert.equal(book.bank,9980);$('amount').value='20';press('預ける');assert.equal(book.bank,10000);
+ const z=make('cacheJar');z.contents=[make('rice')];shelve(z);assert(save());warehouse();press(/^旅籠/);press(/を倉庫へ/);assert(stockpile().some(v=>v.id==='rice'));
+ for(const pin of [false,true]){
+  shelve(make('ironSword'));shelve(make('spear'));let [a,b]=stockpile().slice(-2);b.pin=pin;assert(save());
+  const fundsBefore=funds();fusionPreview(a,b,smithy);const again=press('合成する');
+  if(pin){assert(stockpile().includes(b));press('保護を外して合成')}
+  again();assert.equal(funds(),fundsBefore-BASE.fusionFee);assert(!stockpile().includes(b));assert(decode(lastRaw))
+ }
+ console.log('Direct commands: 12 throw paths, stack replay, protection, four jar uses, barter, checkout, bulk sale, bank, warehouse, both fusion paths OK');
+ fresh();assert(save());saveFailure();assert(blocked);press('保存を再試行');assert(!blocked);assert(!dialog);
+ fresh();s.features=[{p:s.p,k:'shop'}];s.gold=500;s.stock=[make('rice')];shop();
+ const cost=quote(s.stock[0]);const againBuy=press(/Gで買う/);againBuy();assert.equal(s.gold,500-cost);assert.equal(s.bag.length,1);
+ press('売る');press(/Gで売る/);assert(!s.bag.length);assert.equal(saved().turn,0);
  const events={},docEvents={};
  document.addEventListener=(k,f)=>docEvents[k]=f;
  window.addEventListener=(k,f)=>events[k]=f;

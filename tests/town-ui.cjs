@@ -40,10 +40,10 @@ const game=fs.readFileSync('index.html','utf8');
    await tap('商店');await check('shop');await back();
    await tap('鍛冶屋');await check('forge');await page.locator('.choice').nth(1).tap();
    await page.locator('.choice').nth(5).tap();await page.locator('.choice').last().tap();await check('preview');
-   await tap('確認へ');await tap('消費を許可');await tap('やめる');assert.deepEqual(await read(),baseline);
+   await tap('合成する');await tap('やめる');assert.deepEqual(await read(),baseline);
   }
-  await tap('確認へ');await tap('消費を許可');
-  await page.getByText('合成する',{exact:true}).evaluate(b=>{b.click();b.click()});
+  await tap('合成する');
+  await page.getByText('保護を外して合成',{exact:true}).evaluate(b=>{b.click();b.click()});
   await page.reload();const h=await read();
   assert.equal(h.overflow.length,0);assert.equal(h.store.length,60);assert.equal(h.store[5].seal,'spear');assert.equal(h.store[5].plus,3);
   assert.deepEqual(errors,[]);console.log('4 widths, gear fallback, 8 directions, protected confirmation and double click OK')
