@@ -3,7 +3,10 @@ const fs=require('fs'),assert=require('assert/strict'),{createCanvas}=require('@
 const els={},mem=new Map(),document={getElementById(k){return els[k]??=Object.assign(createCanvas(k==='village'?144:320,k==='village'?43:360),{textContent:'',dataset:{},children:[],remove(){},classList:{toggle(){},add(){},remove(){}},style:{setProperty(){}},clientWidth:390,clientHeight:452,setAttribute(){},querySelectorAll(){return []}})},createElement:()=>createCanvas(32,32),querySelector(){return null},querySelectorAll(){return []}};
 let src=fs.readFileSync(process.env.GAME||'index.html','utf8').split('<script>')[1].split('</script>')[0];
 const section=s=>s.split('const jarArt=')[1].split('drawJarArt();')[0];
-assert.equal(section(src),section(fs.readFileSync('asset-review.html','utf8')));
+// Lock to the reviewed jar art even on a clean checkout without the private gallery.
+assert.equal(require('node:crypto').createHash('sha256').update(section(src)).digest('hex'),'d432cfa0dc946b98a035c316478496e720f66189e36234286651eb9a1718379f');
+if(fs.existsSync('asset-review.html'))assert.equal(section(src),section(fs.readFileSync('asset-review.html','utf8')));
+fs.mkdirSync('qa',{recursive:true});
 function tests(){
  function press(text){
   for(const m of $('content').innerHTML.matchAll(/<button ([^>]+)>([\s\S]*?)<\/button>/g)){
@@ -16,7 +19,7 @@ function tests(){
   throw Error('Missing '+text+' in '+$('heading').textContent+' '+$('content').innerHTML.replace(/<[^>]+>/g,' ').slice(0,280))
  }
  walkRoom(true);resize();draw(0);
- fs.writeFileSync('../walkroom.png',field.toBuffer('image/png'));
+ fs.writeFileSync('qa/walkroom.png',field.toBuffer('image/png'));
  assert.equal(s.mobs.length,0);const start=s.p,food=s.food;
  let keys2=new Set();
  for(let d of dirs){

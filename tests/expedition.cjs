@@ -14,7 +14,7 @@ const valid=()=>assert(decode(JSON.stringify({run:s,book})),s.mode+' '+s.floor);
 for(let i=1;i<=12;i++)for(const mode in modes){
  newRun(mode,i);s.seed=i;
  for(let f=1;f<=s.end;f++){
-  s.floor=f;floor();valid();
+  s.floor=f;floor();valid();assert(route(s.p,s.exit,false,true).length,'no dry path');
   const all=[...s.features,...s.mobs,...s.traps,...s.loot,...s.stock.filter(o=>o.p)].map(o=>o.p);
   assert.equal(all.length,new Set(all).size,mode+' '+i+' '+f);
   const open=new Set([s.p]);for(const p of open)for(const d of card)if(on(p+d))open.add(p+d);
@@ -34,7 +34,7 @@ reset();const jar=make('cacheJar'),d=make('knockStaff');jar.ic=true;add(jar);add
 assert(packJar(jar,d));assert(!packJar(jar,d));assert(!s.bag.includes(d));valid();finish('return','test');
 const key=stockpile().find(o=>o.id==='cacheJar').key;assert(!packPlan('artisan',[key],0,false));assert(depart('trail',[key],0,false));
 const j=s.bag[0],c=j.contents[0];assert(unpackJar(j,c));assert(!unpackJar(j,c));assert.equal(s.bag.length,2);valid();
-reset();s.floor=2;floor();s.gold=3000;const goods=s.stock[0];goods.reserved=true;
+reset();while(!s.stock.length&&s.floor<s.end){s.floor++;floor()}s.gold=3000;const goods=s.stock[0];goods.reserved=true;
 assert(checkout());assert(!checkout());assert(!s.stock.includes(goods));assert(s.bag.includes(goods));valid();
 reset();book.bank=300;shelve(make('sword'));shelve(make('potion'));let [a,b]=stockpile();b.pin=true;assert(!infuse(a,b));b.pin=false;
 assert(infuse(a,b));assert(!infuse(a,b));assert.equal(a.seal,'club');assert.equal(book.bank,220);valid();

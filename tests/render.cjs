@@ -3,7 +3,10 @@ const fs=require('fs'),assert=require('assert/strict'),{createCanvas}=require('@
 const els={},mem=new Map(),document={getElementById(k){return els[k]??=Object.assign(createCanvas(k==='village'?144:320,k==='village'?43:360),{textContent:'',dataset:{},children:[],remove(){},classList:{toggle(){},add(){},remove(){}},style:{setProperty(){}},clientWidth:390,clientHeight:452,setAttribute(){},querySelectorAll(){return []}})},createElement:()=>createCanvas(32,32),querySelector(){return null},querySelectorAll(){return []}};
 let src=fs.readFileSync(process.env.GAME||'index.html','utf8').split('<script>')[1].split('</script>')[0];
 const section=s=>s.split('const jarArt=')[1].split('drawJarArt();')[0];
-assert.equal(section(src),section(fs.readFileSync('asset-review.html','utf8')));
+// Lock to the reviewed jar art even on a clean checkout without the private gallery.
+assert.equal(require('node:crypto').createHash('sha256').update(section(src)).digest('hex'),'d432cfa0dc946b98a035c316478496e720f66189e36234286651eb9a1718379f');
+if(fs.existsSync('asset-review.html'))assert.equal(section(src),section(fs.readFileSync('asset-review.html','utf8')));
+fs.mkdirSync('qa',{recursive:true});
 function tests(){
  book.base=freshBase();restock();newRun('trail',818,false);book.motion=true;resize();s.aliases={};
  for(let i=0;i<5;i++){
@@ -120,7 +123,7 @@ function tests(){
  openJar('旅籠');press(/^回復薬/);assert($('content').innerHTML.includes('飲む'));backTo();press('出す');assert.equal(saved().turn,2);
  openJar('継火');press('入れる');press(/^鉄の剣/);
  const donor=s.bag.find(i=>i.id==='spear'),base=s.bag.find(i=>i.id==='fusionJar').contents[0];
- base.plus=8;donor.plus=2;openJar('継火');press('入れる');assert($('content').innerHTML.includes('＋3 は失われ'));
+ base.plus=8;donor.plus=2;openJar('継火');press('入れる');assert($('content').innerHTML.includes('＋2 は失われ'));
  donor.plus=-2;openJar('継火');press('入れる');assert($('content').innerHTML.includes('強化値が下がり'));delete base.plus;delete donor.plus;
  openJar('継火');press('入れる');assert($('content').innerHTML.includes('正面の2マス'));assert.equal(saved().turn,3);press(/^長槍/);
  assert.equal(saved().bag.find(i=>i.id==='fusionJar').contents[0].seal,'spear');
@@ -188,6 +191,11 @@ function tests(){
  fresh();const locked=make('ironSword');locked.pin=true;add(locked);detail(locked);
  assert.throws(()=>press(/^投げる/),/Missing/);assert.equal(s.turn,0);
  fresh();add(make('rice'));wanderer();press(/と解呪の巻物を交換/);assert(s.exchange&&s.bag.some(i=>i.id==='purify'));assert.equal(saved().turn,1);
+ fresh();s.gold=1000;s.shopZone=room(s.p);s.stock=[{...make('rice'),p:s.p}];groundDialog();press(/手に取る/);assert.equal(saved().bill.length,1);
+ groundDialog();press(/戻す/);assert(!hasDebt()&&!s.bag.length);press(/手に取る/);groundDialog();press(/^支払う/);assert(!hasDebt()&&s.bag.length===1&&s.gold<1000);
+ fresh();s.face=1;s.friend={lv:1,hp:2,follow:true};s.companionPos=s.p+1;add(make('herb'));detail(s.bag[0]);assert($('content').innerHTML.includes('リカ'));press(/^投げる/);assert.equal(saved().friend.hp,11);
+ fresh();s.face=1;add(make('arrow',2));detail(s.bag[0]);press(/^射る/);assert.equal(saved().bag[0].n,1);
+ fresh();s.shopZone=room(s.p);s.aliases.sleepStaff='銀の杖';s.stock=[{...make('sleepStaff'),p:s.p}];groundDialog();press(/手に取る/);groundDialog();assert(!$('content').innerHTML.includes(itemDefs.sleepStaff.name));press(/戻す/);
  fresh();s.gold=1000;const lot=make('rice');lot.reserved=true;lot.p=s.p;s.stock=[lot];basket();const payAgain=press(/^支払う/);payAgain();assert.equal(s.gold,1000-quote(lot));assert.equal(saved().turn,1);
  sellMany([lot.uid]);press(/G で売る/);assert(!dialog);assert(!s.bag.length);
  fresh();finish('return','QA');s.atBase=true;book.base=freshBase();restock();book.bank=10000;assert(save());

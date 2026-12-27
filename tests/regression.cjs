@@ -75,7 +75,7 @@ for(let id in itemDefs){
  reset();i=make(id);add(i);spawn(s.p+1,'rat');toss(i);valid();
  reset();i=make(id);add(i);drop(i);valid();assert.equal(item(s.p).id,id);pickup();assert.equal(s.bag.length,id==="coins"?0:1,id);total++
 }
-reset();let w=make('sword'),q=make('spear');add(w);add(q);use(w);bindGear(w,q);assert.equal(w.seal,'spear');assert.equal(s.smelts,0);assert.equal(w.plus,1);assert.equal(s.bag.length,1);
+reset();let w=make('sword'),q=make('spear');add(w);add(q);use(w);bindGear(w,q);assert.equal(w.seal,'spear');assert.equal(s.smelts,0);assert.equal(w.plus,0);assert.equal(s.bag.length,1);
 e=spawn(s.p+2,'tank');let hp=e.hp;attack();assert(e.hp<hp);
 reset();let a=make('sleepStaff');add(a);a.left=1;drop(a);pickup();assert.equal(s.bag[0].left,1);
 reset();s.features=[{k:'shop',p:s.p}];s.stock=[make('potion')];s.gold=100;trade(s.stock[0],true);assert.equal(s.bag.length,1);trade(s.bag[0],false);assert(s.gold<100);assert.equal(s.turn,0);
@@ -117,7 +117,7 @@ function autoPlay(seed,mode='trail',smart=true){
    if(o)return use(o)
   }
   if(smart&&s.mobs.some(e=>e.spell.includes(s.p))){
-   let d=dirs.find(d=>step(s.p,d)&&!enemy(s.p+d)&&!s.mobs.some(e=>e.spell.includes(s.p+d)));
+   let d=dirs.find(d=>step(s.p,d)&&terrain(s.p+d,s)&&!enemy(s.p+d)&&!s.mobs.some(e=>e.spell.includes(s.p+d)));
    if(d)return move(d)
   }
   if(close.length){
@@ -157,7 +157,7 @@ function autoPlay(seed,mode='trail',smart=true){
   if(s.pending)chooseGift(['iron','sun','hunt','leaf','ash','lake','frost','star','wing'].find(k=>s.offer.includes(k)));
   if(s.local>400){if(process.env.STUCK)console.log(seed,s.floor,s.p,s.exit,s.mobs.map(e=>[e.k,e.p]),s.log.slice(-4));s.cause='stuck';break}
   effects=[];plan();
-  if(s.hp>s.max||s.food>100||!on(s.p)||s.mobs.some(e=>e.p===s.p)||new Set(s.mobs.map(e=>e.p)).size!==s.mobs.length)throw new Error([seed,s.floor,s.turn,'invariant']);
+  if(s.hp>s.max||s.food>s.foodMax||!on(s.p)||s.mobs.some(e=>e.p===s.p)||new Set(s.mobs.map(e=>e.p)).size!==s.mobs.length)throw new Error([seed,s.floor,s.turn,'invariant']);
  }
  if(process.env.SHOW)console.log(s.log.slice(-6));
  return {f:s.floor,t:s.turn,k:s.kills,c:s.cause||'stuck',hp:s.hp,lv:s.lv}
@@ -195,7 +195,7 @@ assert.equal(s.p,p);assert.equal(s.turn,0);
 let foe=spawn(p+1,'tank');foe.sleep=9;
 s.traps.push({p:p-1,k:'spike',shown:false});
 for(let i=0;i<2;i++){s.locked=true;s.face=-1;attack();assert.equal(foe.hp,foe.max);assert.equal(s.turn,i+1)}
-assert.equal(s.traps.length,0);assert.equal(foe.sleep,7);attack();assert(foe.hp<foe.max);
+assert.equal(s.traps.length,0);assert.equal(foe.sleep,7);attack();assert.equal(foe.hp,foe.max);s.face=1;attack();assert(foe.hp<foe.max);
 p=roomStart();s.face=1;let o=make('sleepStaff');add(o);let uses=o.left;
 cast(o);assert.equal(s.turn,0);assert.equal(o.left,uses);
 foe=spawn(p+2,'rat');cast(o);assert.equal(s.turn,1);assert.equal(o.left,uses-1);assert.equal(foe.sleep,3);

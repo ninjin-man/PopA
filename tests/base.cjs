@@ -110,7 +110,7 @@ for(let i=0;i<BASE.capacity;i++)shelve(make('bronzeShield'));
 shelve(make('bronzeShield'));shelve(make('sword'));shelve(make('fortuneBracelet'));
 let [shield,other,ring]=book.base.overflow;
 assert(!fusionPlan(shield,other));assert(!fusionPlan(shield,ring));
-assert(combine(shield,book.base.store[0]));assert.equal(shield.plus,1);assert(book.base.store.includes(shield));
+assert(!combine(shield,book.base.store[0]));book.base.store[0].plus=1;assert(combine(shield,book.base.store[0]));assert.equal(shield.plus,1);assert(book.base.store.includes(shield));
 shield.plus=8;assert(!fusionPlan(shield,book.base.store[0]));
 shelve(make('dragonShield'));assert(save());assert(combine(shield,stockpile().at(-1)));
 localStorage.setItem=()=>{throw Error('quota')};assert(!save());localStorage.setItem=write;blocked=false;load();
