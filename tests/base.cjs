@@ -94,14 +94,14 @@ for(const pin of [false,true])for(const protectedDonor of [false,true]){
  shelve({...make('sword'),plus:2,seal:'club',pin,ic:pin});
  shelve({...make('spear'),plus:6,pin:protectedDonor,ic:!pin});
  const [a,b]=stockpile(),key=a.key;
- assert(!fusionPlan(a,a));assert.equal(fusionPlan(a,b).result.seal,'spear');
+ assert(!fusionPlan(a,a));assert.equal(imprints(fusionPlan(a,b).result).join(),'club,spear');
  if(protectedDonor)assert(!combine(a,b));
  BASE.fusionFee=10;assert(!combine(a,b,true));book.bank=20;
  const preview=JSON.stringify(fusionPlan(a,b));a.plus=0;b.plus=0;
  assert(!combineStored(a,b,preview,true));assert.equal(funds(),20);
  a.plus=2;b.plus=6;
  assert(combine(a,b,true));assert(!combine(a,b,true));assert.equal(funds(),10);
- assert.equal(a.plus,8);assert.equal(a.key,key);assert.equal(a.id,'sword');assert.equal(a.seal,'spear');
+ assert.equal(a.plus,8);assert.equal(a.key,key);assert.equal(a.id,'sword');assert.equal(imprints(a).join(),'club,spear');
  assert.equal(a.pin,pin);assert.equal(a.ic,pin);assert.equal(stockpile().length,1);
  assert(save());load();assert.equal(stockpile()[0].key,key);assert.equal(stockpile().length,1)
 }

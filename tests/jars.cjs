@@ -30,7 +30,7 @@ assert(packJar(j,base));assert.equal(jarUsed(j),1);assert(!unpackJar(j,base));as
 donor.pin=true;assert(!packJar(j,donor));donor.pin=false;donor.supply=true;assert(!packJar(j,donor));donor.supply=false;
 const plan=jarPlan(j,donor);assert.equal(plan.result.plus,4);assert.equal(imprints(plan.result).join(),'club,spear,katana');
 assert(packJar(j,donor));assert.equal(jarUsed(j),2);assert.equal(j.contents.length,1);assert.equal(j.contents[0].uid,base.uid);assert.equal(imprints(j.contents[0]).join(),'club,spear,katana');assert(!packJar(j,donor));
-let d2=addNew('windBlade');d2.plus=1;d2.cursed=true;assert(packJar(j,d2));assert.equal(j.contents[0].plus,5);assert(j.contents[0].cursed);assert.equal(imprints(j.contents[0]).join(),'club,spear,katana');
+let d2=addNew('windBlade');d2.plus=1;d2.cursed=true;assert(packJar(j,d2));assert.equal(j.contents[0].plus,5);assert(j.contents[0].cursed);assert.equal(imprints(j.contents[0]).join(),'club,spear,katana,windBlade');
 let d3=addNew('ironSword');assert(!packJar(j,d3));d3.plus=3;assert(packJar(j,d3));assert.equal(j.contents[0].plus,8);assert.equal(jarUsed(j),4);assert(!packJar(j,addNew('sword')));valid();
 const jId=j.uid;reload();j=s.bag.find(o=>o.uid===jId);assert.equal(jarUsed(j),4);assert.equal(j.contents[0].plus,8);assert(breakJar(j));assert(!breakJar(j));assert(s.loot.some(o=>o.uid===base.uid&&o.plus===8));valid();
 reset();j=addNew('fusionJar');base=addNew('knockStaff');base.left=7;donor=addNew('knockStaff');donor.left=8;assert(packJar(j,base));assert(packJar(j,donor));assert.equal(j.contents[0].left,12);assert(!packJar(j,addNew('knockStaff')));assert(!packJar(j,addNew('sleepStaff')));valid();
@@ -91,6 +91,21 @@ for(let k of ['weapon','shield'])for(let first of group(k))for(let second of gro
  let combined=jarFusion(left,right);assert(combined);assert.equal(combined.plus,3);assert.equal(combined.id,left.id);assert.equal(combined.uid,left.uid);assert(combined.ic);assert(validItem(combined));assert(imprints(combined).length<=maxMarks(combined));pairCount++;
 }
 assert.equal(pairCount,200);
+for(const type of ['weapon','shield']){
+ const ids=sealKeys(type);assert.equal(ids.length,type==='weapon'?7:6);
+ for(const id of group(type)){
+  reset();let core=addNew(id);s[type]=core.uid;
+  for(const key of ids){
+   if(key===id)continue;
+   let donor=addNew(key);const trial=jarFusion(core,donor);assert(trial);
+   s.smelts=1;bindGear(core,donor);assert.equal(allMarks(core).join(),allMarks(trial).join())
+  }
+  assert.equal(allMarks(core).length,ids.length);assert(ids.every(hasSeal));
+  assert(!jarFusion(core,make(ids[0])));valid();reload();assert(ids.every(hasSeal));
+  const copy=jarFusion(make(ids[1]),s.bag[0]);assert.equal(allMarks(copy).length,ids.length)
+ }
+}
+console.log('All 13 seals on every matching base, repeated fusion, duplicates and reload OK');
 console.log('Direct consumables, lethal poison, full and partial withdrawals, malformed vessels and 200 gear pairs OK');
 console.log('Jar rule QA OK: capacities, storage, protected/nested/equipped, full bag, marks, mixed, staff, throwing, atomic break, floor use, persistence, UID ownership, return/IC');
 })();`,{crypto:require('node:crypto').webcrypto,console,assert});

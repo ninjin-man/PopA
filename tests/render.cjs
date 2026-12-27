@@ -94,7 +94,7 @@ function tests(){
  }
  book.base=freshBase();restock();newRun('trail',1234,false);s.mobs=[];s.loot=[];s.features=[];s.traps=[];s.aliases={};s.opened=true;book.motion=false;
  for(const id of ['cacheJar','fusionJar','forgeJar','changeJar','ironSword','spear','potion','bigRice','ironShield','stone'])add(make(id,id==='stone'?4:1));
- menu();assert.equal(commands.length,4);press('その他');press('履歴');close();
+ menu();assert.equal(commands.length,5);press('その他');press('履歴');close();
  inventory();press('技・登録');press(/^灯術/);assert.equal(s.turn,0);close();
  function openJar(name){inventory(0);press(new RegExp('^'+name))}
  const initialBag=s.bag;
@@ -171,6 +171,20 @@ function tests(){
  function fresh(){
   close();newRun('trail',818,false);s.bag=[];s.loot=[];s.traps=[];s.mobs=[];s.features=[];s.stock=[];s.aliases={};s.opened=true;
   s.face=dirs.find(d=>step(s.p,d));assert(s.face);reveal()
+ }
+ {
+  fresh();const weapon=make('spear');weapon.seal='club';add(weapon);s.weapon=weapon.uid;
+  inventory();press(/長槍/);press(/^印 2 /);assert($('heading').textContent.includes('全13種'));
+  for(const id of sealKeys('weapon'))assert($('content').innerHTML.includes(seals[id][1]));
+  assert($('content').innerHTML.includes('固有')&&$('content').innerHTML.includes('継承'));
+  backTo();assert($('heading').textContent.includes('長槍'));close();
+  menu();press(/^印一覧/);press(/^盾 /);
+  for(const id of sealKeys('shield'))assert($('content').innerHTML.includes(seals[id][1]));
+  close();assert.equal(s.turn,0);
+  const bin=make('cacheJar');bin.jarCap=5;add(bin);add(make('potion'));
+  openJar('旅籠');assert(label(bin).includes('[残5/5]'));press('入れる');press(/^回復薬/);
+  openJar('旅籠');assert(label(bin).includes('[残4/5]'));assert.equal(($('content').innerHTML.match(/class="free"/g)||[]).length,4);
+  press('出す');assert(label(bin).includes('[残5/5]'));
  }
  {
   fresh();const jar=make('cacheJar'),rice=make('rice');add(jar);
