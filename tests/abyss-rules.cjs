@@ -54,7 +54,7 @@ function game(path){
 }
 if(process.env.PREVIOUS){
  const old=game(process.env.PREVIOUS),current=game('index.html');
- let total=0;
+ let total=0,cleared=0;
  for(const mode of ['trail','artisan','deep','daily','snares','abyss']){
   for(const seed of [11,707,9244]){
    const start=old.init(mode,seed);
@@ -64,11 +64,20 @@ if(process.env.PREVIOUS){
     current.resume(a);
     const b=JSON.parse(current.serialize());
     for(const k of ['str','strMax','foodMax'])if(!(k in JSON.parse(a).run))delete b.run[k];
-    assert.deepEqual(b,JSON.parse(a),mode+' '+seed+' '+f);total++
+    const expected=JSON.parse(a),r=expected.run;
+    for(const k of ['water','air'])if(r[k]){
+     for(const q of b.run[k])assert(r[k].includes(q));
+     const w=51;
+     for(const q of r[k])if(!b.run[k].includes(q)){
+      cleared++;assert(!r.zones[q]||[0,1,-1,w,-w,w+1,w-1,-w+1,-w-1].some(d=>r.zones[q+d]===r.zones[q]&&[1,-1,w,-w].some(v=>r.tiles[q+d+v]&&!r.zones[q+d+v])),'unexpected terrain change')
+     }
+     r[k]=b.run[k]
+    }
+    assert.deepEqual(b,expected,mode+' '+seed+' '+f);total++
    }
   }
  }
- console.log(total,'migrated old-save floor states across all modes')
+ console.log({cleared});console.log(total,'migrated old-save floor states across all modes')
 }
 const g=game('index.html');
 for(let n=1;n<=40;n++)g.campaign(n*191);

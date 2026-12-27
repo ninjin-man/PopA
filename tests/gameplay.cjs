@@ -46,6 +46,29 @@ marketRoom();let fee=s.bill[0].fee;use(s.bag[0]);assert(!refund(s.bill[0]));asse
 marketRoom();let j=addNew('cacheJar');assert(packJar(j,s.bag[0]));s.zones[p+1]=0;move(1);assert(s.wanted&&!hasDebt()&&s.mobs.some(e=>e.owner));assert.equal(j.contents.length,1);reload();
 marketRoom();s.p=s.exit;land();assert(s.wanted&&!hasDebt());valid();
 reset();delete s.foodMax;delete s.str;delete s.strMax;reload();assert.equal(s.foodMax,100);assert.equal(s.str,8);
+for(const full of [false,true])for(const busy of [false,true]){
+ reset();const stolen=addNew('stone',7),id=stolen.uid;const thief=spawn(p+1,'thief');harmBy(thief,1);
+ assert(thief.stolen===stolen);addNew('stone',2);if(full)while(s.bag.length<CAP)addNew('rice');
+ if(busy)s.loot.push({...make('ironSword'),p:p+1});reload();
+ const inventory=JSON.stringify(s.bag);hit(s.mobs[0],s.mobs[0].hp);reload();
+ assert.equal(JSON.stringify(s.bag),inventory);const found=s.loot.filter(o=>o.uid===id);
+ assert.equal(found.length,1);assert.equal(found[0].n,7);
+ if(busy){assert.equal(item(p+1).id,'ironSword');assert.equal(found[0].p,p+1+W)}
+ else assert.equal(found[0].p,p+1)
+}
+reset();const wallet=addNew('cacheJar'),coins={...make('coins',85),p:s.p};s.loot.push(coins);
+while(s.bag.length<CAP)addNew('rice');
+assert(packJar(wallet,coins));assert(!item(s.p));assert.equal(s.gold,0);assert(withdrawSelected(wallet,[coins]));assert.equal(s.gold,85);assert(!unpackJar(wallet,coins));assert.equal(s.gold,85);valid();
+for(const cap of [3,4,5]){
+ reset();let jar=addNew('changeJar');jar.jarCap=cap;
+ for(let n=cap;n>0;n--){const obj={...make('rice'),p:s.p};s.loot.push(obj);
+ assert(packJar(jar,obj));assert(!packJar(jar,obj));reload();jar=s.bag[0];assert.equal(jarFree(jar),n-1)}
+}
+reset();const cache=addNew('cacheJar');const herb=addNew('herb');assert(packJar(cache,herb));
+s.traps.push({p:s.p,k:'spike'});assert(!putFromJar(cache,herb));s.traps=[];
+s.features.push({p:s.p,k:'exit'});assert(!putFromJar(cache,herb));s.features=[];
+const old={...make('rice'),p:s.p};s.loot.push(old);s.loot[0]={...make('ironSword'),p:s.p};
+assert(!putFromJar(cache,herb,old));assert.equal(cache.contents[0],herb);valid();
 let count=0,water=0,fast=0,shops=0,swallow=0;
 for(let seed=1;seed<=20;seed++){
  newRun('abyss',seed,false);assert(s.loot.some(o=>o.id==='identifyScroll'));assert(s.loot.some(o=>unknown(o)&&kind(o)==='staff'));

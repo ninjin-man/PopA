@@ -172,6 +172,29 @@ function tests(){
   close();newRun('trail',818,false);s.bag=[];s.loot=[];s.traps=[];s.mobs=[];s.features=[];s.stock=[];s.aliases={};s.opened=true;
   s.face=dirs.find(d=>step(s.p,d));assert(s.face);reveal()
  }
+ {
+  fresh();const jar=make('cacheJar'),rice=make('rice');add(jar);
+  while(s.bag.length<CAP)add(make('ironSword'));
+  s.loot.push({...rice,p:s.p});groundDialog();press('壺に入れる');press(/^旅籠/);
+  assert(!item(s.p)&&jar.contents[0].uid===rice.uid&&s.turn===1&&s.bag.length===CAP);
+  openJar('旅籠');press(/^小さな/);const once=press('足元に置く');once();
+  assert.equal(saved().turn,2);assert.equal(item(s.p).uid,rice.uid);assert.equal(jar.contents.length,0);
+  openJar('旅籠');press('入れる');press(/^足元 /);assert.equal(s.turn,3);assert(!item(s.p));
+  const stack=make('arrow',5);s.loot.push({...stack,p:s.p});
+  openJar('旅籠');press(/^小さな/);press('足元と交換');
+  assert.equal(item(s.p).uid,rice.uid);assert.equal(jar.contents[0].uid,stack.uid);
+  openJar('旅籠');press(/^木の矢/);press(/^射る/);assert.equal(jar.contents[0].n,4);assert.equal(saved().turn,5);
+  fresh();const cj=make('changeJar');cj.jarCap=3;add(cj);s.loot.push({...make('stone',4),p:s.p});
+  for(let n=3;n>0;n--){
+   assert(label(cj).includes('[残'+n+'/3]'));groundDialog();press('壺に入れる');press(/^変化/);
+   assert.equal(item(s.p).n,n);assert.equal(jarFree(cj),n-1);assert(decode(lastRaw))
+  }
+  assert(label(cj).includes('[残0/3]'));assert(!jarPlan(cj,item(s.p)));
+  fresh();const bin=make('cacheJar');add(bin);add(make('potion'));s.loot.push({...make('rice'),p:s.p});
+  openJar('旅籠');press('入れる');press('複数選択');press(/^足元 /);press(/^回復薬/);press('2件を入れる');
+  assert.equal(saved().turn,1);assert(!item(s.p));assert.equal(bin.contents.map(i=>i.id).join(),'rice,potion');
+  console.log('Floor to jar, full-bag drop/exchange, arrow, replay, mixed selection and remaining capacity OK')
+ }
  for(const ground of [false,true])for(const id of ['shard','ironSword','ironShield','relic','stone','cacheJar']){
   fresh();const o=make(id,id==='stone'?4:1);
   if(ground){s.loot.push({...o,p:s.p});groundDialog()}else{

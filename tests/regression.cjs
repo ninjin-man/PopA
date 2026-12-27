@@ -79,7 +79,7 @@ reset();let w=make('sword'),q=make('spear');add(w);add(q);use(w);bindGear(w,q);a
 e=spawn(s.p+2,'tank');let hp=e.hp;attack();assert(e.hp<hp);
 reset();let a=make('sleepStaff');add(a);a.left=1;drop(a);pickup();assert.equal(s.bag[0].left,1);
 reset();s.features=[{k:'shop',p:s.p}];s.stock=[make('potion')];s.gold=100;trade(s.stock[0],true);assert.equal(s.bag.length,1);trade(s.bag[0],false);assert(s.gold<100);assert.equal(s.turn,0);
-reset();let z=make('potion');add(z);e=spawn(s.p+1,'thief');tick();assert.equal(s.bag.length,0);hit(e,100);assert(s.bag.some(i=>z===i));
+reset();let z=make('potion');add(z);e=spawn(s.p+1,'thief');tick();assert.equal(s.bag.length,0);hit(e,100);assert.equal(s.bag.length,0);assert.equal(item(e.p).uid,z.uid);assert.equal(s.loot.filter(i=>i.uid===z.uid).length,1);
 reset();let u=make('eyeHerb');add(u);let v=spawn(s.p+3,'mist');assert(!seenMob(v));let before=s.seen.join();use(u);assert.equal(s.seen.join(),before);assert(seenMob(v));
 reset();let g=make('stone',3);add(g);for(let i=0;i<19;i++)add(make('herb'));assert(!add(make('poison')));assert(add(make('stone',4)));assert.equal(g.n,7);valid();
 reset();for(let i=0;i<11;i++)tick();s.floor=3;floor();let layout=s.tiles.join();reset();s.floor=3;floor();assert.equal(s.tiles.join(),layout);

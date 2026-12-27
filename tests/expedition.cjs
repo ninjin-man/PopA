@@ -9,19 +9,23 @@ const practice=false,stop=()=>{},show=()=>{};
 const reset=()=>{blocked=false;book.base=freshBase();restock();book.bank=0;newRun('trail',44,false)};
 reset();
 {
-let total=0;
+let total=0,doors=0,wet=0;
 const valid=()=>assert(decode(JSON.stringify({run:s,book})),s.mode+' '+s.floor);
 for(let i=1;i<=12;i++)for(const mode in modes){
  newRun(mode,i);s.seed=i;
  for(let f=1;f<=s.end;f++){
   s.floor=f;floor();valid();assert(route(s.p,s.exit,false,true).length,'no dry path');
+  const bad=new Set([...s.water,...s.air]);wet+=bad.size;
+  for(const r of s.rooms)for(const q of r.spots)if(card.some(d=>on(q+d)&&!room(q+d))){
+   doors++;for(const d of [0,...dirs])assert(!bad.has(q+d),'wet doorway '+[mode,i,f,q,d])
+  }
   const all=[...s.features,...s.mobs,...s.traps,...s.loot,...s.stock.filter(o=>o.p)].map(o=>o.p);
   assert.equal(all.length,new Set(all).size,mode+' '+i+' '+f);
   const open=new Set([s.p]);for(const p of open)for(const d of card)if(on(p+d))open.add(p+d);
   assert.equal(open.size,s.tiles.reduce((a,b)=>a+b));assert(all.every(p=>open.has(p)));total++
  }
 }
-console.log(total,'extended floors with persistence OK');
+console.log({doors,wet});assert(doors&&wet);console.log(total,'extended floors with persistence OK');
 reset();s.mobs=[];s.features=[];s.loot=[];s.traps=[];
 const old=make('sword');add(old);s.weapon=old.uid;
 while(s.bag.length<CAP)add(make('potion'));
