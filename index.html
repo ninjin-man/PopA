@@ -65,17 +65,6 @@ footer{background:radial-gradient(ellipse at 30% 0%,#203242,transparent 60%),lin
 #actions #bag{border-color:#679e96;background:linear-gradient(#306558,#1e4344)}
 #bag img,#atk img{width:27px}
 #actions .on,#actions #ground.on{background:linear-gradient(#846139,#52311f);border-color:#edbf68;color:#ffe4a7}
-#quickrow{display:grid;grid-template-columns:minmax(0,1fr) 39%;grid-column:1/-1;gap:5px}
-#actions #quick{border-color:#ab9059;background:linear-gradient(#554a37,#302936);font-size:13px;gap:1px}
-#actions #quick img{width:24px}
-#actions #quick span{font-size:11px}
-#actions #skill{flex-direction:column;background:linear-gradient(#39324c,#26213b);border-color:#706080;gap:2px;padding-bottom:4px}
-#skill span:first-child{display:flex;align-items:center;line-height:19px;gap:3px}
-#actions #skill img{width:21px}
-#charge{display:flex;gap:4px;align-items:center}
-#charge i{transform:rotate(45deg);width:7px;height:7px;background:#171324;border:1px solid #615771}
-#charge i.full{background:#ffce60;border-color:#fff0ac;box-shadow:0 0 6px #ffab3577}
-#charge i:nth-child(3){margin-right:4px}
 .left footer{flex-direction:row-reverse}
 #veil{position:absolute;inset:0;background:#030813a8;display:grid;align-items:end;padding:9px;z-index:5}
 #veil[hidden],[hidden]{display:none!important}
@@ -106,12 +95,12 @@ small{font-weight:500;font-size:12px;color:var(--gray)}
 #content .hero{display:flex;gap:12px;align-items:center;margin:3px 0 12px;background:#09121ca1;padding:8px;border-radius:6px}
 .hero img{width:60px}.hero b{font-size:17px}.hero small{display:block;line-height:1.8}
 @media(max-height:695px){#head{height:41px}#hud{padding-bottom:8px}#log{min-height:54px;padding-block:4px}footer{padding-block:8px 11px}#pad{width:clamp(137px,min(43vw,23dvh),176px)}#actions{gap:5px}}
-@media(max-width:365px){footer{gap:8px;padding-inline:7px}#actions img{width:20px}#actions #quick img{width:19px}#actions button{gap:2px}#head{gap:4px;padding-left:9px}#zone{font-size:15px}#pad{gap:2px}#hud{gap:9px}#content{padding-inline:10px}#charge{gap:3px}}
+@media(max-width:365px){footer{gap:8px;padding-inline:7px}#actions img{width:20px}#actions button{gap:2px}#head{gap:4px;padding-left:9px}#zone{font-size:15px}#pad{gap:2px}#hud{gap:9px}#content{padding-inline:10px}}
 @media(min-aspect-ratio:6/5) and (max-height:575px){
  main{max-width:960px;width:100%;grid-template-columns:minmax(0,1fr) 42%;grid-template-rows:auto minmax(0,1fr) auto}
  #stage{grid-area:1/1/4/2}#head{height:39px}#hud{padding-bottom:7px}
  footer{padding:7px;gap:8px}#pad{width:clamp(120px,18vw,40vh)}
- #actions button,#actions #bag,#actions #atk,#log{font-size:12px}#actions #quick img{width:16px}#charge i{width:6px;height:6px}#actions img{width:18px}#actions button{gap:2px}#charge{gap:3px}
+ #actions button,#actions #bag,#actions #atk,#log{font-size:12px}#actions img{width:18px}#actions button{gap:2px}
  #veil{justify-items:center}#sheet{max-width:540px}#zone{font-size:14px}#head{gap:2px;padding-left:6px}#head button{width:34px}
 }
 
@@ -144,7 +133,7 @@ header{background:radial-gradient(ellipse at 10% 0%,var(--hue),transparent 76%),
 #log div:first-child.gold{color:#f0cd89}
 #log div:first-child.red{color:#ffaea3}
 #pad button,#actions button{border-radius:6px;box-shadow:inset 0 1px #ffffff26,inset 0 -4px #02061546,inset 0 0 0 2px #14213151,0 2px #050912}
-#pad #wait,#actions #quick{border-color:#ae8e56}
+#pad #wait{border-color:#ae8e56}
 #actions #atk{background:radial-gradient(ellipse at 50% 0,#bd6145,transparent 79%),linear-gradient(#9f473a,#632534);border-color:#f5b166}
 #actions #bag{background:radial-gradient(ellipse at 50% 0,#36857b,transparent 79%),linear-gradient(#245751,#163d3e);border-color:#7dbcae}
 #guardian{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:#080e20e8;border:1px solid #dcad65;padding:3px 9px 5px;color:#ffe9ba;font-size:12px;font-weight:bold;white-space:nowrap;text-align:center;pointer-events:none}
@@ -216,15 +205,8 @@ header{background:radial-gradient(ellipse at 10% 0%,var(--hue),transparent 76%),
 #sheet.town .button,#sheet .choice{min-height:48px}
 #sheet input{font-size:17px}
 @media(max-width:365px){
- #quickrow{grid-template-columns:minmax(0,1fr) 43%}
- #actions #skill img{width:14px}
- #actions #quick{font-size:12px}
- #actions #quick img{width:16px}
- #actions #quick span{font-size:10px}
  #actions #atk,#actions #bag{font-size:14px}
  #hud{grid-template-columns:auto minmax(0,1.5fr) minmax(0,1fr);padding-inline:9px}
- #charge{gap:2px}
- #charge i{width:5px;height:5px}
 }
 @media(min-aspect-ratio:6/5) and (max-height:575px){
  main{grid-template-columns:minmax(0,1fr) clamp(306px,43%,390px)}
@@ -232,11 +214,6 @@ header{background:radial-gradient(ellipse at 10% 0%,var(--hue),transparent 76%),
  #hud{gap:8px;padding-inline:7px}
  #pad{width:clamp(138px,18vw,160px)}
  #actions{gap:4px}
- #actions #quick img,#actions #skill img{width:15px}
- #actions #quick{font-size:12px}
- #charge{gap:2px}
- #charge i{width:5px;height:5px}
- #quickrow{grid-template-columns:minmax(0,1fr) 44%;gap:3px}
  #log{min-width:0;min-height:44px}
  footer{padding:5px;gap:6px}
  #head button{width:44px}
@@ -256,6 +233,19 @@ footer{isolation:isolate;border-top:1px solid #99784a}body,main{-webkit-touch-ca
 #sheet .jarBatch .button{min-height:44px;font-size:14px}
 #sheet input,#sheet textarea{-webkit-user-select:text;user-select:text;touch-action:auto}
 @media(min-aspect-ratio:6/5) and (max-height:575px){#log{align-self:start;height:auto;max-height:100%;padding:2px 8px}#log div{line-height:1.3}}
+#actions{grid-template-rows:1.15fr 1fr}
+#sheet .tools{position:sticky;top:0;background:#102032;box-shadow:0 -18px #102032;z-index:2;padding:3px 0}
+#sheet .tools .buttons{margin:0;gap:5px}
+#sheet .tools .button{font-size:14px;min-height:44px;padding:3px;line-height:1.25}
+#sheet .plainList .choice{margin:0;min-height:48px;box-shadow:none;background:transparent;border:0;border-bottom:1px solid #677a8855;border-radius:0;padding:6px;gap:7px}
+#sheet .plainList .choice:active,#sheet .plainList .picked .choice{background:#1e4a49}
+#sheet .plainList strong{font-size:13px;white-space:nowrap;min-width:48px;text-align:right}
+#sheet .cargo{display:flex;align-items:center;gap:6px}
+#sheet .cargo .choice{flex:1;min-width:0}
+#sheet .cargo .button{width:58px;min-height:44px;padding:3px}
+#sheet .pickInfo{margin:0;padding:4px 2px;font-size:13px;line-height:1.45;height:3.55em;overflow:auto}
+#sheet .plainList .choice small{font-size:12px;line-height:1.35}
+#sheet .plainList .choice span{line-height:1.4}
 </style>
 </head>
 <body>
@@ -276,7 +266,6 @@ footer{isolation:isolate;border-top:1px solid #99784a}body,main{-webkit-touch-ca
 <div id="actions">
 <button id="atk"></button><button id="bag"></button>
 <button id="face"></button><button id="ground"></button>
-<div id="quickrow"><button id="skill"></button><button id="quick" aria-label="登録道具"></button></div>
 </div>
 </footer>
 <div id="veil" hidden><section id="sheet" role="dialog" aria-modal="true" aria-labelledby="heading">
@@ -3632,10 +3621,6 @@ function hud(){
  btn('ground',icon(feature(s.p)?.k==='exit'?'exit':'boot')+groundText());$('ground').classList.toggle('on',groundText()!=='足元'&&groundText()!=='帰還');
  for(let b of $('pad').children)b.classList.toggle('aimdir',(s.locked||aiming)&&+b.dataset.d===s.face);
  btn('face',icon('eye')+(aiming?'取消':'向き'));$('face').classList.toggle('on',aiming);
- const quick=ready();
- $('quick').setAttribute('aria-label',quick?'登録道具 '+label(quick):'道具を登録');
- btn('quick',quick?icon(itemIcon(quick))+'<span>'+(kind(quick)==='staff'?'杖':'×')+'</span>'+(unknown(quick)?'？':quick.left??quick.n):'＋登録');
- btn('skill','<span>'+icon('lamp')+'灯術</span><span id="charge">'+Array.from({length:6},(_,i)=>'<i class="'+(s.energy>i?'full':'')+'"></i>').join('')+'</span>');
  $('mini').hidden=!book.mini;if(book.mini)mapOn(ctx($('mini')));
  btn('hint',s.visit&&!s.over?'裏商人が出張中 ・ メニューから受取':s.editing?'配置中 ・ 床をタップ ／ 右上で戦闘開始':s.drill==='free'?'自由練習 ・ 右上で編集':s.drill==='trap'?'「罠選択」で別の罠を試す':practice&&!s.mobs.length?'練習クリア　「次へ」で場面を変更':aiming?'方向を選ぶと、その場で向きを変えます':auto?'あと '+planned.length+' 歩　タップで停止':s.mobs.some(e=>e.spell.includes(s.p))?'予告範囲内　赤い床から離れよう':s.mobs.some(imminent)?'射線内　次の一手で狙われる':'')
 }
@@ -3698,7 +3683,7 @@ function explore(){
  para('足踏み長押しで休息。敵が見えた時、満腹度5以下、全快で停止。隣の敵はタップで調べられます。')+
  action('近い敵を向く',()=>faceDir(dir(s.p,nearest()[0].p)),'',!nearest().length)+
  action('登録道具を選ぶ',()=>show('登録道具',()=>s.bag.filter(i=>['staff','throw'].includes(kind(i))).map(i=>rowItem(i,()=>assign(i),shortcuts().includes(i)?'登録中':'登録')).join('')||para('投げ物か杖を拾おう。'),explore))+
- expeditionActions(),menu)
+ expeditionActions(),moreMenu)
 }
 function pressWarning(o,apply,back){
  if(kind(o)!=='jar'||containerJar(o)||['changeJar','forgeJar','escapeJar'].includes(o.id))return false;
@@ -3726,18 +3711,26 @@ function floorMenu(o){
  action('投げる',()=>confirmAction('投げる',label(o)+' を正面に投げます。'+(containerJar(o)?'壁や敵に当たると割れます。':''),'投げる',()=>go(()=>toss(o)),groundDialog),'',o.pin||(!containerJar(o)&&!!o.contents?.length)||k==='money'))+
  action('向きを変える',()=>{close();aiming=true;hud()}))
 }
-function jarMenu(j,back=()=>detail(j)){
+function jarMenu(j,back=()=>inventory(0,bagOffset)){
  if(!jarAccessible(j))return back();
- const contents=j.contents||[],again=()=>jarMenu(j,back),hidden=unknown(j),full=jarUsed(j)>=jarCapacity(j),canOut=j.id==='cacheJar';
- show(label(j),()=>'<div class="jarhead">'+icon(itemIcon(j))+'<div><b>残り '+(jarCapacity(j)-jarUsed(j))+' 枠</b><div class="jarslots">'+Array.from({length:jarCapacity(j)},(_,i)=>'<i class="'+(i<jarUsed(j)?'used':'')+'"></i>').join('')+'</div><small>'+ (hidden?'正体不明':canOut?'自由に出し入れできる':'割るまで取り出せない')+'</small></div></div>'+
- (hidden?'':para(vesselDesc(j)))+sub('中身 '+contents.length+' 件')+'<div class="jarcontents">'+(contents.map(o=>rowItem(o,()=>run(()=>{if(unpackJar(j,o))tick()}),canOut?'出す':'封入中',!canOut||!fits(o))).join('')||para('空です。'))+'</div>'+
- pair(action('入れる',()=>jarSelect(j,again),'yes',full),action('名前を付ける',()=>jarRename(j,again),'',hidden))+
- (!full?action('複数選択',()=>pickItems(j,again)):'')+
- (canOut&&contents.some(o=>storableUse(j,o))?action('壺の中から使う',()=>show('壺の中から使う',()=>para('手持ちが満杯でも、1ターンで使えます。')+contents.filter(o=>storableUse(j,o)).map(o=>rowItem(o,()=>unknown(o)?confirmAction(label(o),info(o)+'<br>この品を使います。','使う',()=>run(()=>use(o,null,j)),again,true):run(()=>use(o,null,j)),'使う')).join(''),again)):'')+
- (canOut&&contents.length>1?pair(action('選んで出す',()=>pickItems(j,again,[],0,true)),action('全て取り出す',()=>run(()=>{if(withdrawSelected(j,contents.slice()))tick()}),'',!withdrawPlan(j,contents))):'')+
- (contents.length?action('中身の詳細',()=>show('中身の詳細',()=>contents.map(o=>'<div class="row">'+icon(itemIcon(o))+'<span>'+label(o)+'<small>'+info(o)+'</small></span></div>').join(''),again)):'')+
- (canOut&&contents.length&&!contents.some(fits)?para('手持ちに空きがありません。'):'')+
- action('割って床に出す',()=>confirmAction('壺を割る','壺本体は失われます。中身は周囲の床に出ます。','割る',()=>run(()=>{if(breakJar(j))tick()}),again,true),'danger',j.pin),back)
+ const items=j.contents||[],again=()=>jarMenu(j,back),open=j.id==='cacheJar',free=jarCapacity(j)-jarUsed(j);
+ const takeable=items.filter(o=>open&&fits(o));
+ function inspect(o){
+  const verb=({heal:'飲む',food:'食べる',grass:'食べる',scroll:'読む'})[kind(o)];
+  const go=()=>run(()=>use(o,null,j));
+  show(label(o),()=>para(info(o))+(storableUse(j,o)?action(verb,()=>unknown(o)?confirmAction(label(o),info(o),verb,go,()=>inspect(o),true):go(),'yes'):'')+
+   (open&&!fits(o)?para('手持ちに空きがありません。'):''),again)
+ }
+ function manage(){
+  show('壺の管理',()=>para(unknown(j)?'未識別の壺':vesselDesc(j))+
+   (!unknown(j)?action('名前を付ける',()=>jarRename(j,again)):'')+
+   (s.bag.includes(j)?action('投げる・置く・保護など',()=>detail(j,again)):'')+
+   (!j.pin&&!items.some(o=>o.pin)?action('割って床に出す',()=>confirmAction('壺を割る','壺は失われます。中身は周囲の床に出ます。','割る',()=>run(()=>{if(breakJar(j))tick()}),manage,true),'danger'):''),again)
+ }
+ show(label(j),()=> (open?(items.length&&!takeable.length?para('手持ち満杯'+(items.some(o=>storableUse(j,o))?'　使う品を選べます。':'')):''):para(unknown(j)?'未識別の壺':vesselDesc(j)))+
+  '<div class="plainList">'+(items.map(o=>'<div class="cargo">'+rowItem(o,()=>inspect(o),storableUse(j,o)?'使う':'詳細')+
+   (takeable.includes(o)?action('出す',()=>run(()=>{if(unpackJar(j,o))tick()})):'')+'</div>').join('')||para('空です。'))+'</div>'+
+  pair(free?action('入れる',()=>jarSelect(j,again),'yes'):'',takeable.length>1&&takeable.some((a,i)=>takeable.slice(i+1).some(b=>withdrawPlan(j,[a,b])))?action('複数取出',()=>pickItems(j,again,[],0,true)):'',action('その他',manage)),back)
 }
 function jarChoice(j,o){
  const hidden=!!unknown(j),base=j.contents?.[0],uncertain=hidden||j.id==='fusionJar'&&(unknown(o)||base&&unknown(base));
@@ -3800,7 +3793,7 @@ function jarLine(j,items){
  }
  return j.id==='changeJar'?'各束から1個ずつ変化。割って回収。':vesselDesc(j)
 }
-function pickItems(j,back,chosen=[],offset=0,out=false){
+function pickItems(j,back,chosen=[],offset=0,out=false,autoFill=false){
  if(j&&!jarAccessible(j))return back();
  const list=out?j.contents:j?s.bag.filter(o=>!containerJar(o)):s.bag;
  const max=j?(out?list.length:jarCapacity(j)-jarUsed(j)):CAP;
@@ -3816,33 +3809,37 @@ function pickItems(j,back,chosen=[],offset=0,out=false){
   if(save()){hud();back()}
  };
  const fill=()=>{const a=[];for(const o of list)if(allowed(o)&&can([...a,o]))a.push(o);restart(a,0)};
+ if(autoFill)return fill();
  const send=()=>{if(!canPack)return;
   if(out)return run(()=>{if(withdrawSelected(j,chosen))tick()});
   if(j)return commitInto(j,chosen);
   const y=$('content').scrollTop;chooseVessel(chosen,()=>restart(chosen,y))
  };
- show(out?'まとめて取り出す':j?label(j):'複数選択',()=>'<div class="jarBatch">'+pair(
- action(chosen.length?'選択解除':'上から選択',chosen.length?()=>restart([],0):fill),
- action(j?chosen.length+'件を'+(out?'出す':'入れる'):'壺を選ぶ '+chosen.length+'件',send,'yes',!canPack))+'</div>'+
- (j?para((out?'取り出し':'残り '+(max-chosen.length)+' 枠')+'　選んだ順に1ターンで実行'):
- action(protectedAll?'まとめて保護解除':'まとめて保護',protect,'',!valid)+para('壺には最大5件。装備中・保護中の品と収納用の壺は入れられません。'))+
- (j&&!out?para(chosen.length?jarLine(j,chosen):unknown(j)?'正体不明の壺です。':vesselDesc(j)):'')+
- (list.map(o=>{
-  const n=chosen.indexOf(o),on=n>=0;
-  return '<div class="'+(on?'picked':'')+'">'+rowItem(o,()=>restart(on?chosen.filter(i=>i!==o):[...chosen,o]),on?'✓ '+(n+1):!allowed(o)?o.pin?'保護中':'装備中':'選ぶ',!on&&(!allowed(o)||!can([...chosen,o])))+'</div>'
- }).join('')||para('選べる道具がありません。')),back);
+ const n=chosen.length,base=j?.id==='fusionJar'&&!unknown(j)&&(j.contents?.[0]||chosen[0]);
+ const submit=j?n+'件を'+(out?'出す':'入れる'):n>5?'壺は5件まで':'壺を選ぶ '+n+'件';
+ show(out?'複数取出':j?'複数投入　'+n+' / '+max:'複数選択　'+n+'件',()=>'<div class="tools">'+pair(
+  action(n?'選択解除':'上から選択',n?()=>restart([],offset):fill),
+  !j?action(protectedAll?'保護解除':'保護',protect,'',!valid):'',
+  action(submit,send,'yes',!canPack))+
+  (j&&!out?'<div class="pickInfo">'+(base?'土台　'+label(base)+'　':'')+(n?jarLine(j,chosen):unknown(j)?'未識別の壺です。':vesselDesc(j))+'</div>':'')+
+  '</div><div class="plainList">'+(list.map(o=>{
+   const i=chosen.indexOf(o),on=i>=0;
+   return '<div class="'+(on?'picked':'')+'">'+rowItem(o,()=>restart(on?chosen.filter(x=>x!==o):[...chosen,o]),on?'✓ '+(i+1):!allowed(o)?o.pin?'保護中':'装備中':'□',!on&&(!allowed(o)||!can([...chosen,o])))+'</div>'
+  }).join('')||para('選べる道具がありません。'))+'</div>',back);
  $('content').scrollTop=offset
 }
-function jarSelect(j,back){
+function jarSelect(j,back,offset=0){
  if(!jarAccessible(j))return back();
  const list=s.bag.filter(o=>!containerJar(o));
- show('壺に入れる',()=>'<div class="jarBatch">'+pair(action('複数選択',()=>pickItems(j,back)),action('戻る',back))+'</div>'+
- para(label(j)+'　タップですぐ入れる')+para(unknown(j)?'正体不明。品が変化・消失することがあります。':j.id==='changeJar'?'束からは1個だけ変化します。':vesselDesc(j))+
+ const multi=()=>{const y=$('content').scrollTop;pickItems(j,()=>jarSelect(j,back,y),[],y)};
+ show('壺に入れる　空き '+(jarCapacity(j)-jarUsed(j)),()=>'<div class="tools">'+pair(action('複数選択',multi),action('上から選択',()=>{const y=$('content').scrollTop;pickItems(j,()=>jarSelect(j,back,y),[],0,false,true)}))+
+ '<div class="pickInfo">'+(unknown(j)?'未識別・変化や消失に注意':vesselDesc(j))+'　単品はタップで投入</div></div><div class="plainList">'+
  (list.map(o=>{
   const {reason,uncertain}=jarChoice(j,o);
   return rowItem(o,()=>commitInto(j,[o]),reason||(uncertain?'試す':'入れる'),!!reason)+
    (!reason&&!uncertain&&j.id==='fusionJar'&&j.contents?.length?'<small class="inlineResult">'+jarLine(j,[o])+'</small>':'')
- }).join('')||para('入れる道具がありません。')),back)
+ }).join('')||para('入れられる品がありません。'))+'</div>',back);
+ $('content').scrollTop=offset
 }
 function chooseVessel(input,back){
  const a=Array.isArray(input)?input:[input],list=[...s.bag,item(s.p)].filter(containerJar);
@@ -3893,7 +3890,7 @@ function journal(){
  para('★は誤操作防止。呪いは解呪の巻物で解除。祝福された食料・草・薬はHPも5回復。鉄または風の剣盾を揃えると共鳴。')+
  (s.friend?para('同行者　灯守リカ　Lv '+s.friend.lv+'　HP '+s.friend.hp):'')+
  (s.quest?para('旅人の依頼　あと '+Math.max(0,s.quest-s.kills)+' 体を倒して旅人に話しかけよう。'):'')+
- Object.entries(s.notes||{}).map(([id,n])=>para((n.name||s.aliases[id])+'　'+n.memo)).join(''),menu)
+ Object.entries(s.notes||{}).map(([id,n])=>para((n.name||s.aliases[id])+'　'+n.memo)).join(''),moreMenu)
 }
 function basket(focus){
  const cart=s.stock.filter(i=>i.reserved),sum=cart.reduce((n,i)=>n+quote(i),0),back=()=>basket();
@@ -3961,11 +3958,15 @@ function forgeDetail(o){
 function menu(){
  if(practice)return drillMenu();
  if(s.over)return town();
- show('未知の迷宮',()=>summary()+(s.visit?action('裏商人から受け取る',fieldDelivery,'yes'):'')+sub(modes[s.mode][0]+(s.layout?' ・ '+s.layout:''))+
+ show('メニュー',()=>'<div class="split">'+action('道具',()=>inventory(0,0,menu))+action('足元',groundDialog)+action('地図',mapDialog)+action('その他',moreMenu)+'</div>'+
+ (s.visit?action('裏商人から受け取る',fieldDelivery,'yes'):''))
+}
+function moreMenu(){
+ show('その他',()=>summary()+sub(modes[s.mode][0]+(s.layout?' ・ '+s.layout:''))+
  para(s.boss&&bossAlive()?'守り手を倒し、階段の封印を解こう。':s.mode==='abyss'&&!abyssRun()?'以前のルールで冒険中。33・66・99階に守り手。':modes[s.mode][2])+
- '<div class="split">'+[action('探索操作',explore),action('旅の手帳',journal),action('持ち物 '+s.bag.length+'/'+CAP,()=>inventory()),action('全体地図',mapDialog),action('冒険の記録',historyDialog),action('図鑑',()=>catalog()),action('遊び方',help),action('設定',settings),action('戦績',records),action('冒険を放棄',()=>confirmAction('冒険を放棄','所持品と所持金を失います。帰還の紋なら安全に戻れます。','放棄する',()=>run(()=>finish('abandon','冒険放棄')),menu,true))].join('')+'</div>'+
+ '<div class="split">'+[action('探索操作',explore),action('旅の手帳',journal),action('履歴',historyDialog),action('図鑑',()=>catalog()),action('遊び方',help),action('設定',settings),action('戦績',()=>records(moreMenu)),action('冒険を放棄',()=>confirmAction('冒険を放棄','所持品と所持金を失います。帰還の紋なら安全に戻れます。','放棄する',()=>run(()=>finish('abandon','冒険放棄')),moreMenu,true))].join('')+'</div>'+
  (s.gifts.length?sub('宿した灯')+s.gifts.map(k=>para(gifts[k].join('　'))).join(''):'')+
- '<small>'+(muteSave?'このブラウザで保存できません。':'自動保存＋予備記録　・　旅の種 '+s.seed)+'</small>')
+ '<small>'+(muteSave?'このブラウザで保存できません。':'自動保存＋予備記録　・　旅の種 '+s.seed)+'</small>',menu)
 }
 function adventures(back){
  show('冒険を選ぶ',()=>Object.entries(modes).filter(([k])=>k!=='snares'||book.base?.trial||book.wins.trail).map(([k,[n,d,txt]],i)=>choice(['lamp','gem','map','heart','treasure','eye'][i],n+'　'+d+'階',txt,()=>begin(k,()=>adventures(back)),book.best[k]?'最深 '+book.best[k]+'F':'未踏')).join('')+para('どの冒険もレベル1から。死亡・放棄時は持ち出した品とお金を失う。'),back,!!s.over)
@@ -4244,30 +4245,30 @@ function records(back=menu){
 function settings(){
  show('設定',()=>['効果音','音楽','ミニマップ','左利き配置','動きの演出'].map((n,i)=>{
   let k=['sound','music','mini','left','motion'][i];return choice(null,n,'',()=>{book[k]=!book[k];if(k==='motion'){flying=[];shake=0;dirty=true;draw(performance.now())}unlock();if(k==='sound'&&book.sound)note(660);save();hud();settings()},book[k]?'オン':'オフ')
- }).join('')+sub('長押しの速さ')+pair(...[215,145,98].map((n,i)=>action(['ゆっくり','標準','速い'][i],()=>{book.speed=n;save();settings()},book.speed===n?'yes':'')))+para('歩行は0.5秒長押しで連続移動。設定はこの端末に保存。'),menu)
+ }).join('')+sub('長押しの速さ')+pair(...[215,145,98].map((n,i)=>action(['ゆっくり','標準','速い'][i],()=>{book.speed=n;save();settings()},book.speed===n?'yes':'')))+para('歩行は0.5秒長押しで連続移動。設定はこの端末に保存。'),moreMenu)
 }
 function historyDialog(){
- show('冒険の記録',()=>s.log.slice().reverse().map(([msg,tone,turn])=>'<div class="row '+tone+'"><small>'+turn+'手</small><span>'+msg+'</span></div>').join(''),menu)
+ show('履歴',()=>s.log.slice().reverse().map(([msg,tone,turn])=>'<div class="row '+tone+'"><small>'+turn+'手</small><span>'+msg+'</span></div>').join(''),moreMenu)
 }
 function help(){
  show('遊び方',()=>sub('灯を探す旅')+para('各階の階段に乗り「階段」を押す。守り手のいる階では倒してから先へ。最後の祭壇で灯を取り戻せば踏破。')+
  sub('一歩ずつ進む')+para('8方向で移動。敵にぶつかるか「攻撃」で隣の敵を狙う。壁への移動、地図、メニュー、向きの変更では時間が進まない。「足踏み」は身構えて待つ。その手の最初の通常攻撃・射撃を4割軽減（端数切り上げ）。赤い予告技は防げない。')+
- sub('狙いをつける')+para('「向き」を押してから方向キーか画面上の敵をタップ。次の攻撃は指定した方向だけを狙う。右下の登録ボタンから正面の敵にすぐ投げ物や杖を使える。最初は投げ石。持ち物から登録する品を変えられる。斜めの壁の角は越せない。敵がいない時に攻撃すると正面の罠を探し、もう一度で壊す。')+
- sub('長押しと地図')+para('上部には直近の2件を表示。履歴は右上のメニューから「冒険の記録」を開きます。長押しで直進。見えている床をタップすると探索済みの経路を自動で歩く。もう一度触れると停止。地図では行き先を選び、経路と歩数を確認して「歩く」。敵を新しく発見すると止まる。')+
+ sub('狙いをつける')+para('「向き」を押してから方向キーか画面上の敵をタップ。次の攻撃は指定した方向だけを狙う。「道具」→「技・登録」から正面の敵にすぐ投げ物や杖を使える。最初は投げ石。持ち物から登録する品を変えられる。斜めの壁の角は越せない。敵がいない時に攻撃すると正面の罠を探し、もう一度で壊す。')+
+ sub('長押しと地図')+para('上部には直近の2件を表示。履歴はメニューの「その他」から開きます。長押しで直進。見えている床をタップすると探索済みの経路を自動で歩く。もう一度触れると停止。地図では行き先を選び、経路と歩数を確認して「歩く」。敵を新しく発見すると止まる。')+
  sub('敵の動きを読む')+para('全体地図の下に見える敵の状態を表示。敵は視界から外れると最後に見た場所を捜す。橙の点線は敵の射線。仲間が遮ると横に動く。残像が見えた敵だけが惑わされる。')+
  sub('練習場')+action('黒髪の歩行を確認',()=>location.assign('?practice=walk'))+pair(action('罠を試す',()=>location.assign('?practice=traps')),action('自由配置',()=>location.assign('?practice=free')))+sub('罠を使う')+para('見つけた罠には方向キーで壊すか踏むかを選べる。杖で敵を押すと途中の罠を起動。針床はダメージ、腹減りは鈍足、落とし穴は足止め、鳴子は仲間を呼び、転移は敵を飛ばす。')+
  sub('灯術と回復')+para('敵を倒すと灯が1個たまる。満腹度が残っていれば、安全な場所を3歩進むとHPが回復する。満腹度は通常5手で1減り、0だと毎手ダメージ。草は満腹度も3回復する。赤い予告からは次の一手で離れよう。守り手は長い眠りや転移に強い。')+
- (s.vesselRules===2?sub('壺を使い分ける')+para('道具の「壺」から中身と空きを確認できます。入れたい品から「壺に入れる」を選ぶと、足元の壺も選べます。単品はタップですぐ投入。複数選択では選んだ順にまとめて入れます。装備中や★保護中の品は入れられません。')+
+ (s.vesselRules===2?sub('壺を使い分ける')+para('道具一覧で壺を選ぶと中身が開きます。中の品を選んで直接使うか、右の「出す」で取り出します。入れたい品から「壺に入れる」を選ぶと、足元の壺も選べます。単品はタップですぐ投入。複数選択では選んだ順にまとめて入れます。装備中や★保護中の品は入れられません。')+
  para('旅籠の壺はまとめて出し入れできます。食料・草・薬と一部の巻物は、手持ちが満杯でも壺から直接使えます。残り回数のある壺は最後の使用で砕けます。')+
  para('継火の壺は最初の武器・盾・杖が土台。次に同じ種類の装備か同名の杖を入れます。武器と回復薬など、異なる種類でも印が付く組み合わせがあります。素材は消え、使った枠は戻りません。')+
  para('封入した品は壺を割ると周囲に落ちます。空きがない場所では割れません。中身を残したままの売却・投棄はできません。街に持ち帰れば倉庫でも取り出せます。'):'')+
  sub('継ぎ火の合成')+para('旅商人や炉で階ごとに一度だけ合成できる。装備中の武器・盾に同じ種類の品を重ねよう。素材の強化値に加えて＋1。特殊な素材なら効果も一つ継承できる。')+sub('帰還と保存')+para('各階の出発地点に立つと帰還できる。灯環・工匠では全品を識別して預け、所持金は銀行へ。支給品は売値0G。敗北すると今回の持ち物を失う。')+
- para('自動保存はこのブラウザだけに残る。記録が読めない時は、前回の予備記録から復旧する。サイトデータの消去やプライベートブラウズに注意。'),menu)
+ para('自動保存はこのブラウザだけに残る。記録が読めない時は、前回の予備記録から復旧する。サイトデータの消去やプライベートブラウズに注意。'),moreMenu)
 }
 function catalog(tab='mobs',cat='weapon'){
  show('旅の図鑑',()=>pair(action('魔物 '+book.seen.length+'/'+Object.keys(beasts).length,()=>catalog('mobs'),tab==='mobs'?'yes':''),action('道具 '+book.codex.length+'/'+Object.keys(itemDefs).length,()=>catalog('items'),tab==='items'?'yes':''))+
  (tab==='mobs'?Object.entries(beasts).map(([k,b])=>book.seen.includes(k)?'<div class="row">'+icon(k)+'<span>'+b[0]+'<small>'+b[4]+'</small></span></div>':'<div class="row"><small>未遭遇</small></div>').join(''):
- '<div class="split">'+Object.entries(categories).map(([k,n])=>action(n,()=>catalog(tab,k),cat===k?'yes':'')).join('')+'</div>'+group(cat).map(id=>'<div class="row">'+icon(itemIcon({id}))+'<span class="'+(book.codex.includes(id)?'gold':'')+'">'+itemDefs[id].name+'<small>'+vesselDesc(stockItem(id))+(['stone','ironStone','heavyRock','silverNeedle'].includes(id)?' 6レベルごとに威力＋1（最大＋6）。':'')+'</small></span></div>').join('')),s.over?libraryScreen:menu,!!s.over)
+ '<div class="split">'+Object.entries(categories).map(([k,n])=>action(n,()=>catalog(tab,k),cat===k?'yes':'')).join('')+'</div>'+group(cat).map(id=>'<div class="row">'+icon(itemIcon({id}))+'<span class="'+(book.codex.includes(id)?'gold':'')+'">'+itemDefs[id].name+'<small>'+vesselDesc(stockItem(id))+(['stone','ironStone','heavyRock','silverNeedle'].includes(id)?' 6レベルごとに威力＋1（最大＋6）。':'')+'</small></span></div>').join('')),s.over?libraryScreen:moreMenu,!!s.over)
 }
 function mapDialog(){
  let goal=null,parts=[],travel;
@@ -4327,14 +4328,18 @@ function jarSummary(o){
  const inside=o.contents||[],count=jarCapacity(o)-jarUsed(o);
  return (count?'空き '+count:'満杯')+(inside.length?' ・ '+inside.slice(0,2).map(baseName).join('、')+(inside.length>2?' ほか'+(inside.length-2)+'件':''):' ・ 空')
 }
-let bagTab=0,bagOffset=0;
-function inventory(tab=0,offset=0){
- bagTab=typeof tab==='number'?tab:0;
- let filters=['全部','装備','道具','壺','保護'],list=s.bag.filter(i=>[true,gear(i),!gear(i),kind(i)==='jar',!!i.pin][bagTab]);
- show('持ち物　'+s.bag.length+' / 20',()=>summary()+
- '<div class="bagbar">'+pair(...filters.map((n,i)=>action(n,()=>inventory(i),i===bagTab?'yes':'')))+'</div>'+
- pair(action('複数選択',()=>{const y=$('content').scrollTop;pickItems(null,()=>inventory(bagTab,y))},'yes'),action('整理',()=>{s.bag.sort((a,b)=>worn(b)-worn(a)||Object.keys(categories).indexOf(kind(a))-Object.keys(categories).indexOf(kind(b))||a.id.localeCompare(b.id));save();inventory(bagTab)}),action('足元を見る',groundDialog))+
- (list.map(o=>rowItem(o,()=>{bagOffset=$('content').scrollTop;detail(o)},ready()===o?'登録':'')).join('')||para(bagTab===4?'守りたい品を選び「保護する」を押そう。':'該当する品はない。')));
+let bagOffset=0,bagParent=null;
+function inventory(tab=0,offset=0,parent=tab===0?bagParent:null){
+ bagParent=parent;
+ const sort=()=>{s.bag.sort((a,b)=>worn(b)-worn(a)||Object.keys(categories).indexOf(kind(a))-Object.keys(categories).indexOf(kind(b))||a.id.localeCompare(b.id));if(save())inventory(0)};
+ const multi=()=>{const y=$('content').scrollTop;pickItems(null,()=>inventory(0,y),[],y)};
+ const tools=()=>{const y=$('content').scrollTop;
+  const list=shortcuts();if(!list.length&&ready())list.push(ready());
+  show('技・登録',()=>action('灯術　'+s.energy+' / 6',()=>skills(tools))+list.map(o=>rowItem(o,()=>fastUse(o),'使う')).join('')+
+   (!list.length?action('道具を登録',()=>fastUse()):''),()=>inventory(0,y))
+ };
+ show('道具　'+s.bag.length+' / '+CAP,()=>'<div class="tools">'+pair(action('複数選択',multi),action('整理',sort),action('技・登録',tools))+'</div><div class="plainList">'+
+ (s.bag.map(o=>rowItem(o,()=>{bagOffset=$('content').scrollTop;containerJar(o)?jarMenu(o):detail(o)},ready()===o?'登録':'')).join('')||para('道具がありません。'))+'</div>',parent);
  $('content').scrollTop=offset
 }
 function gearHint(o){
@@ -4364,9 +4369,9 @@ function fastUse(selected){
  show(label(o),()=>para('正面に見える敵がいない。'+(options.length?'対象を選ぶと、その方向に使います。':'向きを変えるか、敵が直線上に来るのを待とう。'))+
  options.map(e=>choice(e.k,name(e)+'　'+keys[dirs.indexOf(dir(s.p,e.p))]+' '+dist(s.p,e.p)+'マス','HP '+e.hp+' / '+e.max,()=>run(()=>{s.face=dir(s.p,e.p);use(o)}),'使う')).join('')+pair(action('向きを選ぶ',()=>{close();aiming=true;hud()}),action('持ち物',inventory)))
 }
-function detail(o){
+function detail(o,returnJar=null){
  let k=kind(o),useText=gear(o)?worn(o)?'外す':'装備する':({food:'食べる',heal:'飲む',grass:'食べる',jar:'使う',staff:'振る',scroll:'読む',escape:'読む'})[k]||'使う';
- let aim=keys[dirs.indexOf(s.face)],back=()=>detail(o);
+ let aim=keys[dirs.indexOf(s.face)],back=()=>detail(o,returnJar);
  let useAction=()=>{
   if(pressWarning(o,()=>run(()=>use(o)),back))return;
   if(['changeJar','forgeJar','identifyScroll'].includes(o.id)){
@@ -4380,18 +4385,18 @@ function detail(o){
  (o.pin?para('★ 保護中。売却・投棄・素材化・盗難を防ぐ。死亡・放棄では失う。'):'')+
  para('向き　'+aim+'　'+(enemy(trace(s.p,s.face,8).at(-1))&&seenMob(enemy(trace(s.p,s.face,8).at(-1)))?name(enemy(trace(s.p,s.face,8).at(-1))):''))+
  (unknown(o)?action('名前・メモ',()=>annotate(o,back)):'')+
- (containerJar(o)?pair(action('入れる',()=>jarSelect(o,back),'yes',jarUsed(o)>=jarCapacity(o)),action('壺の中身',()=>jarMenu(o))):!['throw','treasure','material'].includes(k)?pair(action(useText+(k==='staff'?' ・ '+aim:''),useAction,'yes',o.left===0)): '')+
+ (containerJar(o)?'':!['throw','treasure','material'].includes(k)?pair(action(useText+(k==='staff'?' ・ '+aim:''),useAction,'yes',o.left===0)): '')+
  (!containerJar(o)&&!o.pin&&!worn(o)&&(s.bag.some(containerJar)||containerJar(item(s.p)))?action('壺に入れる',()=>chooseVessel(o,back)):'')+
  (['staff','throw'].includes(k)&&(!o.pin||k==='staff')&&o.left!==0?pair(action(ready()?.uid===o.uid?'すぐ使う道具に登録中':'すぐ使う道具に登録',()=>assign(o),'',ready()?.uid===o.uid)):'')+
  pair(action('投げる ・ '+aim,()=>gear(o)||k==='treasure'||containerJar(o)?confirmAction('投げる',label(o)+'を投げます。'+(containerJar(o)?'壁や敵に当たると割れ、中身が床に出ます。':'命中すると失います。'),'投げる',()=>run(()=>toss(o)),back,true):run(()=>toss(o)),k==='throw'?'yes':'',o.pin||(!containerJar(o)&&o.contents?.length)||worn(o)&&o.cursed),action('置く',()=>run(()=>drop(o)), '',!!(o.pin||worn(o)&&o.cursed||item(s.p)||feature(s.p)||trap(s.p))))+
  pair(action('向きを選ぶ',()=>{close();aiming=true;hud()}),action('捨てる',()=>confirmAction('捨てる',label(o)+'を失います。','捨てる',()=>run(()=>{take(o,true);say('道具を手放した。');tick()}),back,true),'',o.pin||o.contents?.length||worn(o)&&o.cursed))+
- pair(action(o.pin?'保護を解除':'保護する',()=>{o.pin=!o.pin;save();hud();back()},o.pin?'yes':'')),()=>inventory(bagTab,bagOffset))
+ pair(action(o.pin?'保護を解除':'保護する',()=>{o.pin=!o.pin;save();hud();back()},o.pin?'yes':'')),returnJar||(()=>inventory(0,bagOffset)))
 }
-function skills(){
+function skills(back){
  show('灯術　'+s.energy+' / 6',()=>para('一度に灯を'+pot()+'個使う。魔物を倒すと1個戻る。')+
  choice('lamp','灯環の波','隣接する敵すべてに '+(atk()+3)+' ダメージ。さらに一手止める。守り手はその後2手、波の足止めに耐える。',()=>run(()=>lamp('burst')),'発動',s.energy<pot()||!s.mobs.some(e=>near(s.p,e.p)))+
  choice(ribbon?'ribbon64':'herodown','残像','今いる場所に4手の間、魔物を引きつける幻を残す。',()=>run(()=>lamp('decoy')),'発動',s.energy<pot())+
- (s.gifts.length?sub('旅の加護')+s.gifts.map(k=>para(gifts[k].join('　'))).join(''):''))
+ (s.gifts.length?sub('旅の加護')+s.gifts.map(k=>para(gifts[k].join('　'))).join(''):''),back)
 }
 function offers(){show('新しい灯をひとつ選ぶ',()=>para('この冒険が終わるまで加護が続く。'+(abyssRun()?'　'+(s.gifts.length+1)+' / '+ABYSS.gifts.length+' 回目':''))+s.offer.map(k=>choice('lamp',...gifts[k],()=>{close();chooseGift(k);refresh()})).join(''),null,true)}
 function shop(sell=false){
@@ -4516,7 +4521,7 @@ function listen(){
   for(let ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{if(e.pointerId===active){active=null;stop()}})
  }
  click('face',()=>{aiming=!aiming;hud();dirty=true});
- click('atk',()=>run(attack));click('bag',inventory);click('ground',groundDialog);click('skill',skills);click('quick',fastUse);
+ click('atk',()=>run(attack));click('bag',inventory);click('ground',groundDialog);
  click('menu',menu);click('map',mapDialog);
  click('close',()=>{if(!blocked&&!s.over&&!s.pending)close()});click('back',()=>backTo?.());
  click('content',e=>{if(padTouch)return;let b=e.target.closest('[data-c]');if(b&&!b.disabled&&b.isConnected){const cmd=commands[+b.dataset.c];if(cmd)cmd()}});

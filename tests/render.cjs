@@ -91,7 +91,18 @@ function tests(){
  }
  book.base=freshBase();restock();newRun('trail',1234,false);s.mobs=[];s.loot=[];s.features=[];s.traps=[];s.aliases={};s.opened=true;book.motion=false;
  for(const id of ['cacheJar','fusionJar','forgeJar','changeJar','ironSword','spear','potion','bigRice','ironShield','stone'])add(make(id,id==='stone'?4:1));
- function openJar(name){inventory(0);press('壺');press(new RegExp('^'+name));press('壺の中身')}
+ menu();assert.equal(commands.length,4);press('その他');press('履歴');close();
+ inventory();press('技・登録');press(/^灯術/);assert.equal(s.turn,0);close();
+ function openJar(name){inventory(0);press(new RegExp('^'+name))}
+ const initialBag=s.bag;
+ const full=make('cacheJar');full.jarCap=3;full.contents=[make('rice'),make('bigRice'),make('potion')];
+ s.bag=[full,...Array.from({length:19},()=>make('ironSword'))];
+ openJar('旅籠');assert(!/複数取出|>出す<|>入れる<|割って床/.test($('content').innerHTML));
+ press(/^大きなおにぎり/);assert($('content').innerHTML.includes('食べる'));backTo();
+ assert.equal(full.contents.length,3);close();s.bag=initialBag;
+ openJar('継火');press('入れる');press('複数選択');press(/^鉄の剣/);press(/^長槍/);
+ assert($('content').innerHTML.includes('土台'));press(/^鉄の剣/);assert($('content').innerHTML.includes('土台　長槍'));close();
+ assert.equal(s.turn,0);
  const saved=()=>JSON.parse(localStorage.getItem(storage)).run;
  assert(save());let raw=lastRaw;
  for(const id of ['riskJar','healJar']){
@@ -103,9 +114,9 @@ function tests(){
  s.uid-=2;
 
  inventory(0);press('複数選択');press(/^回復薬/);press(/^大きなおにぎり/);press('壺を選ぶ 2件');backTo();backTo();assert.equal(raw,lastRaw);
- openJar('旅籠');press('複数選択');press(/^回復薬/);press(/^大きなおにぎり/);
+ openJar('旅籠');press('入れる');press('複数選択');press(/^回復薬/);press(/^大きなおにぎり/);
  let repeat=press('2件を入れる');assert.equal(saved().turn,1);repeat();assert.equal(saved().turn,1);
- openJar('旅籠');press('中身の詳細');assert($('content').innerHTML.includes('回復薬'));backTo();press(/^回復薬/);assert.equal(saved().turn,2);
+ openJar('旅籠');press(/^回復薬/);assert($('content').innerHTML.includes('飲む'));backTo();press('出す');assert.equal(saved().turn,2);
  openJar('継火');press('入れる');press(/^鉄の剣/);
  const donor=s.bag.find(i=>i.id==='spear'),base=s.bag.find(i=>i.id==='fusionJar').contents[0];
  base.plus=8;donor.plus=2;openJar('継火');press('入れる');assert($('content').innerHTML.includes('＋3 は失われ'));
@@ -114,11 +125,11 @@ function tests(){
  assert.equal(saved().bag.find(i=>i.id==='fusionJar').contents[0].seal,'spear');
  openJar('鍛冶');press('入れる');press(/^鉄の盾/);assert.equal(saved().bag.find(i=>i.id==='forgeJar').contents[0].plus,1);
  inventory(0);press(/^変化の壺/);press('入れる');press(/^投げ石/);assert.equal(saved().bag.find(i=>i.id==='stone').n,3);
- let data=decode(lastRaw);assert(data);book=data.book;s=data.run;reveal();openJar('継火');press('割って床に出す');press('割る');assert(saved().loot.some(i=>i.seal==='spear'));assert.equal(saved().turn,7);
+ let data=decode(lastRaw);assert(data);book=data.book;s=data.run;reveal();openJar('継火');press('その他');press('割って床に出す');press('割る');assert(saved().loot.some(i=>i.seal==='spear'));assert.equal(saved().turn,7);
  inventory(0);press(/^投げ石/);press('壺に入れる');press(/^旅籠/);assert.equal(saved().turn,8);
- openJar('旅籠');press('壺の中から使う');press(/^大きなおにぎり/);assert.equal(saved().turn,9);assert.equal(saved().bag.find(o=>o.id==='cacheJar').contents.length,1);
+ openJar('旅籠');press(/^大きなおにぎり/);press('食べる');assert.equal(saved().turn,9);assert.equal(saved().bag.find(o=>o.id==='cacheJar').contents.length,1);
  openJar('旅籠');press('入れる');press(/^回復薬/);
- openJar('旅籠');press('全て取り出す');assert.equal(saved().turn,11);assert.equal(saved().bag.find(o=>o.id==='cacheJar').contents.length,0);
+ openJar('旅籠');press('複数取出');press('上から選択');press('2件を出す');assert.equal(saved().turn,11);assert.equal(saved().bag.find(o=>o.id==='cacheJar').contents.length,0);
  finish('return','ui');s.atBase=true;assert(save());warehouse('壺');press(/^鍛冶/);press('壺を割って中身を倉庫へ');let again=press('割る');again();assert.equal(stockpile().filter(i=>i.id==='ironShield'&&i.plus===1).length,1);assert(decode(lastRaw));
  console.log('Menu command path: cancel/replay, batch, inspect, withdraw, fusion, forging, change, save and warehouse OK')
  // Real game handlers with deterministic pointer stubs. No assertions on Safari dispatch.
@@ -139,10 +150,19 @@ function tests(){
   inventory(0);press('複数選択');press(/^鉄の剣/);press(/^長槍/);press('壺を選ぶ 2件');press(new RegExp('^'+baseName(j)));
   assert.equal(saved().turn,1);assert.equal(jarUsed(j),2);assert(decode(lastRaw));
   if(type==='fusionJar')assert(j.contents[0].seal==='spear'&&j.contents[0].id==='ironSword');
-  if(type==='cacheJar'){openJar('旅籠');press('選んで出す');press('上から選択');press('2件を出す');assert.equal(j.contents.length,0);assert.equal(saved().turn,2)}
+  if(type==='cacheJar'){openJar('旅籠');press('複数取出');press('上から選択');press('2件を出す');assert.equal(j.contents.length,0);assert.equal(saved().turn,2)}
  }
- inventory(0);press('複数選択');press('上から選択');press('まとめて保護');assert(s.bag.every(o=>o.pin));
- inventory(0);press('複数選択');press('上から選択');press('まとめて保護解除');assert(s.bag.every(o=>!o.pin));close();
+ inventory(0);press('複数選択');press('上から選択');press('保護');assert(s.bag.every(o=>o.pin));
+ inventory(0);press('複数選択');press('上から選択');press('保護解除');assert(s.bag.every(o=>!o.pin));close();
+ newRun('trail',818,false);s.bag=[];s.loot=[];s.traps=[];s.mobs=[];s.features=[];s.aliases={};s.opened=true;s.food=30;
+ const storageJar=make('cacheJar');storageJar.jarCap=3;
+ for(const o of [storageJar,make('rice'),make('bigRice'),make('potion'),make('stone')])add(o);
+ openJar('旅籠');press('入れる');press('上から選択');assert.equal(s.turn,0);press('3件を入れる');assert.equal(s.turn,1);
+ while(s.bag.length<CAP)assert(add(make('ironSword')));
+ assert(save());openJar('旅籠');assert(!/複数取出|>出す<|>入れる</.test($('content').innerHTML));
+ press(/^大きなおにぎり/);press('食べる');assert.equal(s.turn,2);assert(s.food>30);
+ assert.equal(saved().bag.length,20);assert.equal(saved().bag.find(o=>o.id==='cacheJar').contents.length,2);assert(decode(lastRaw));
+ console.log('Simple UI: main commands, ordered selection, fill to capacity, full-bag meal and persistence OK');
  const events={},docEvents={};
  document.addEventListener=(k,f)=>docEvents[k]=f;
  window.addEventListener=(k,f)=>events[k]=f;

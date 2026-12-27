@@ -1,6 +1,8 @@
-# PopA 開発引継書 ｜ 2026年12月27日 23:47 JST
+# PopA 開発引継書 ｜ 2026-12-28 00:23 JST
 
 [公開版](https://ninjin-man.github.io/PopA/) ／ [歩行練習](https://ninjin-man.github.io/PopA/?practice=walk)
+
+探索右側は攻撃・道具・向き・足元。灯術と登録道具は「道具 → 技・登録」。履歴は「メニュー → その他 → 履歴」。道具一覧から直接壺を開く。手持ち満杯での壺内使用と一括操作を自動検査済み。セーブ形式と保存キーは維持。
 
 現行の主人公は黒髪の旅人。攻撃モーションはSpriteMaker側の検討課題。迷宮内の複数選択・壺・ログは [UI設計](UI_DESIGN.md) 冒頭を参照。Node と @napi-rs/canvas で node tests/render.cjs と node tests/walk.cjs を実行。入力イベントは模擬。iPhone実機での拡大鏡の抑止は未確認。
 
