@@ -19,7 +19,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   await page.evaluate(()=>testing.inspect());
   await page.goto(url+'?practice=traps');
   const types=await page.evaluate(()=>testing.types);
-  assert.equal(Object.keys(types).length,12);
+  assert.equal(Object.keys(types).length,13);
   for(const [k,[title]] of Object.entries(types)){
    await page.locator('#ground').tap();await page.getByText(title,{exact:true}).first().tap();
    const p=await page.evaluate(()=>testing.state().p);
@@ -40,6 +40,6 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   await page.getByText('敵',{exact:true}).tap();await page.locator('#content button').first().tap();
   assert.equal(await page.evaluate(()=>testing.state().mobs.length),1);
   assert.equal(await saved(),initial);assert.deepEqual(errors,[]);
-  console.log('12 trap signals, warp, pit, one-turn puzzle, terrain, atlas and isolated practice OK')
+  console.log('13 trap signals, warp, pit, one-turn puzzle, terrain, atlas and isolated practice OK')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

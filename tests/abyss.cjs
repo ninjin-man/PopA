@@ -1,5 +1,6 @@
 // Node 20+. Melee and tactics know the exit and item IDs. Explore uses
 // revealed map cells, visible loot and identification, plus shops, springs and forges.
+// EVADE=1 prioritizes a known clear route around an optional guardian. REQUIRE_GUARDIANS=1 restores the old locks.
 // Uses real game actions with a town save. It is not a human clear-rate estimate.
 const fs=require('node:fs'), assert=require('node:assert/strict');
 const source=fs.readFileSync(process.env.GAME||'index.html','utf8').split('<script>')[1];
@@ -8,9 +9,10 @@ const storage=source.slice(source.indexOf('const storage='),source.indexOf("wind
 function trials(assert,env){
  const n=Number(env.N||12),start=Number(env.START||1);
  function run(seed,policy){
-  const checkpoints={};
+  const checkpoints={},avoided=[];
   const craft=policy==='craft',explore=craft||policy==='explore',smart=policy!=='melee',jars=explore&&!!env.JARS&&typeof jarPlan==='function';
-  book.base=freshBase();restock();newRun(env.MODE||'abyss',seed);
+  book.bumpAttack=true;book.base=freshBase();restock();newRun(env.MODE||'abyss',seed);
+  if(env.REQUIRE_GUARDIANS&&s.sideGuardians)s.sideGuardians=false;
   const known=o=>!explore||!unknown(o),find=id=>s.bag.find(o=>known(o)&&o.id===id),value=o=>o?(itemDefs[o.id].attack||itemDefs[o.id].defense||0)+(explore&&o.unchecked?0:o.plus||0):0;
   const useful=o=>{
    const k=kind(o);
@@ -38,7 +40,7 @@ function trials(assert,env){
    if(s.local<220&&!(env.RUSH&&[15,16].includes(s.floor))){
     for(const o of s.loot)if(s.lit[o.p]&&s.bag.length<CAP&&useful(o))goals.add(o.p);
     for(const a of s.features)if(s.lit[a.p]&&(
-     a.k==='shop'&&purchase()||
+     a.k==='shop'&&!s.shopZone&&purchase()||
      a.k==='spring'&&(s.food<55||s.hp<s.max*.7)||
      a.k==='forge'&&s.smelts&&s.bag.some(o=>forgeable(o)&&(o.unchecked||!o.cursed)&&!worn(o)&&eq(kind(o))&&value(fusion(eq(kind(o)),o))>value(eq(kind(o))))))goals.add(a.p)
    }
@@ -57,7 +59,7 @@ function trials(assert,env){
      if(step(p,d)&&terrain(t,s)){first[t]=p===s.p?d:first[p];q.push(t)}
     }
    }
-   const target=foe?.boss?foe.p:loot||stairs||edge;
+   const target=foe?.boss&&locked()&&first[foe.p]?foe.p:loot||stairs||edge;
    if(!target&&s.p===s.exit)return brace();
    assert(first[target],[seed,s.floor,s.p,target]);
    return move(first[target])
@@ -111,7 +113,13 @@ function trials(assert,env){
    }
    return false
   }
+  function locked(){return typeof stairsLocked==='function'?stairsLocked():bossAlive()}
   function plan(){
+   if(s.p===s.exit&&!locked()){if(bossAlive())avoided.push(s.floor);return descend()}
+   if(env.EVADE&&s.seen[s.exit]&&bossAlive()&&!locked()){
+    const path=route(s.p,s.exit,true);
+    if(path.length)return move(path[0]-s.p)
+   }
    const danger=nearest().filter(e=>e.k!=='runner'&&e.sleep<3),foe=danger[0],close=danger.filter(e=>near(e.p,s.p));
    const low=s.hp<s.max*.51;
    if(smart&&(explore?nearest():s.mobs).some(e=>e.spell.includes(s.p))){
@@ -160,12 +168,11 @@ function trials(assert,env){
     if(t)return use(jar,t)
    }
    if(jarStrategy(foe))return;
-   if(s.p===s.exit&&!bossAlive())return descend();
    if(explore){
     const scroll=find('identifyScroll'),target=s.bag.find(unknown);
     if(scroll&&target)return use(scroll,target);
     const spot=feature(s.p);
-    if(spot?.k==='shop'){
+    if(spot?.k==='shop'||s.shopZone&&room(s.p)===s.shopZone&&!s.wanted){
      const o=purchase();
      if(o){
       if(s.shopZone){assert(borrow(o));assert(checkout());tick()}else trade(o,true);
@@ -190,12 +197,12 @@ function trials(assert,env){
    }
    if(explore)return scout(foe);
    let dest=s.exit;
-   if(foe?.boss)dest=foe.p;
+   if(foe?.boss&&locked())dest=foe.p;
    else if(s.bag.length<CAP&&s.local<190){
     const o=s.loot.filter(i=>together(s.p,i.p)&&useful(i)).sort((a,b)=>dist(a.p,s.p)-dist(b.p,s.p))[0];
     if(o){if(o.p===s.p){pickup();return tick()}dest=o.p}
    }
-   if(dest===s.exit&&bossAlive()&&dist(s.p,dest)<=1)dest=s.mobs.find(e=>e.boss).p;
+   if(dest===s.exit&&locked()&&dist(s.p,dest)<=1)dest=s.mobs.find(e=>e.boss).p;
    const path=route(s.p,dest,false,true);
    if(path.length)return move(path[0]-s.p);
    tick()
@@ -219,7 +226,7 @@ function trials(assert,env){
   }
   assert(s.over&&s.over!=='abandon',[seed,s.floor,s.turn,signal]);
   if(env.SAVE)assert(decode(JSON.stringify({run:{...s,lit:undefined},book})));
-  return {seed,checkpoints,f:s.floor,win:s.over==='clear',cause:s.cause,bought,hungry,crit,turn:s.turn,...(jars?{packed,unpacked,fused,broken,identified,forged,storedUses,gearFusions}:{})}
+  return {seed,checkpoints,avoided,f:s.floor,win:s.over==='clear',cause:s.cause,bought,hungry,crit,turn:s.turn,...(jars?{packed,unpacked,fused,broken,identified,forged,storedUses,gearFusions}:{})}
  }
  for(const policy of (env.POLICY||'melee,tactics,explore').split(',')){
   const rows=[];
@@ -227,7 +234,7 @@ function trials(assert,env){
    const r=run(i*797,policy);rows.push(r);if(env.DETAIL)console.log(JSON.stringify(r))
   }
   const count=fn=>rows.filter(fn).length;
-  console.log(JSON.stringify({mode:env.MODE||'abyss',policy,start,n,win:count(r=>r.win),reach:[5,11,22,33,44,55,66,77,88,99].map(f=>count(r=>r.f>=f)),starved:count(r=>r.hungry),causes:rows.reduce((a,r)=>{a[r.cause]=(a[r.cause]||0)+1;return a},{})}));
+  console.log(JSON.stringify({mode:env.MODE||'abyss',policy,start,n,win:count(r=>r.win),avoided:[33,66].map(f=>count(r=>r.avoided.includes(f))),reach:[5,11,22,33,44,55,66,77,88,99].map(f=>count(r=>r.f>=f)),starved:count(r=>r.hungry),causes:rows.reduce((a,r)=>{a[r.cause]=(a[r.cause]||0)+1;return a},{})}));
  }
 }
 new Function('assert','env',rules+storage+'\n('+trials+')(assert,env);})();')(assert,process.env);

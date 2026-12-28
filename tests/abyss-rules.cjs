@@ -15,10 +15,11 @@ function game(path){
   campaign(seed){
    newRun('abyss',seed);
    assert.equal(pot(),4);assert.equal(s.energy,4);
-   const rewards=[],guardians=[];
+   const rewards=[],guardians=[];let trips=0;
    const vault=JSON.stringify(book.base),bank=book.bank;
    for(let f=1;f<=99;f++){
     assert.equal(s.floor,f);
+    if(s.traps.some(t=>t.k==='trip')){assert(f>=10&&!s.boss);trips++}
     const save=serialize();resume(save);
     if(s.pending){
      rewards.push(f);assert.equal(s.offer.length,3);
@@ -38,11 +39,18 @@ function game(path){
     s.p=s.exit;
     if(s.boss){
      const e=s.mobs.find(q=>q.boss);guardians.push([f,e.k]);
+     assert.equal(stairsLocked(),f===99);
+     if(f!==99){
+      const snapshot=serialize();
+      descend();assert.equal(s.floor,f+1);assert(!s.over);
+      resume(snapshot);delete s.sideGuardians;assert(stairsLocked())
+     }
      descend();assert.equal(s.floor,f);assert(!s.over);
-     hit(e,e.hp);assert(!bossAlive())
+     hit(s.mobs.find(q=>q.boss),e.hp);assert(!bossAlive());s.sideGuardians=true
     }
     descend()
    }
+   assert(trips>0);
    assert.deepEqual(rewards,[4,9,16,26,41,61]);
    assert.deepEqual(guardians,[[33,'bell'],[66,'moon'],[99,'king']]);
    assert.equal(s.over,'clear');assert.equal(book.bank,bank);

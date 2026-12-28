@@ -76,7 +76,8 @@ function tests(){
   const rgba=ctx(a).getImageData(0,0,32,32).data;
   assert(rgba.every((v,i)=>i%4!==3||v===0||v===255),k+f);
  }
- assert.equal(new Set(Object.values(plates).map(a=>a[1])).size,12);
+ assert.equal(new Set(Object.values(plates).map(a=>a[1])).size,13);
+ for(const key in trapData)for(const time of [0,.25,.5,.8,1])plateBurst(ctx(field),32,32,key,time);
  finish('return','qa');s.atBase=true;
  for(let id of ids)shelve(make(id));
  for(let fn of [town,warehouse,materials,bankScreen,market,()=>market(true),smithy,strengthen,selectGear,libraryScreen,workshop,academy,church,broker,records,settings,help,catalog]){fn();assert($('content').innerHTML.length>10,fn.name)}
@@ -178,6 +179,8 @@ function tests(){
   s.turn++;say('浮遊が必要だ。','red');hud();assert(!$('log').innerHTML.includes('×3'));
   assert.equal(itemDefs.shieldScroll.desc,itemDefs.guardJar.desc);assert(itemDefs.guardJar.desc.includes('守りが2'));
   fresh();menu();press('設定');press(/^被弾時/);assert.equal(book.turnOnHit,false);press(/^被弾時/);assert(book.turnOnHit);
+  press(/^敵の方向/);assert(book.bumpAttack);press(/^敵の方向/);assert(!book.bumpAttack);
+  press(/^無明でも/);assert(book.abyssForecast&&decode(lastRaw).book.abyssForecast);press(/^無明でも/);assert(!book.abyssForecast);
   press(/^マス目/);assert(book.squareGrid);press(/^マス目/);press(/^地図に足跡/);assert.equal(book.trail,false);press(/^地図に足跡/);
   backTo();press('履歴');backTo();assert.equal($('heading').textContent,'メニュー');assert.equal(s.turn,0);
   fresh();s.aliases.sleepStaff='銀の杖';const goods=make('sleepStaff');add(goods);inventory();assert(!$('content').innerHTML.includes('売 '+sellingPrice(goods)+' G'));
@@ -278,6 +281,21 @@ function tests(){
  fresh();s.shopZone=room(s.p);s.aliases.sleepStaff='銀の杖';s.stock=[{...make('sleepStaff'),p:s.p}];groundDialog();press(/手に取る/);groundDialog();assert(!$('content').innerHTML.includes(itemDefs.sleepStaff.name));press(/戻す/);
  fresh();s.gold=1000;const lot=make('rice');lot.reserved=true;lot.p=s.p;s.stock=[lot];basket();const payAgain=press(/^支払う/);payAgain();assert.equal(s.gold,1000-quote(lot));assert.equal(saved().turn,1);
  sellMany([lot.uid]);press(/G で売る/);assert(!dialog);assert(!s.bag.length);
+ {
+  fresh();s.face=1;const pile={...make('coins',70),p:s.p};s.loot=[pile];const target=spawn(s.p+1,'tank');target.sleep=3;target.hp=target.max=80;
+  groundDialog();const replay=press(/^投げる（威力14）/);replay();
+  assert.equal(target.hp,66);assert.equal(s.turn,1);assert.equal(s.gold,0);assert(!dialog);assert(!saved().loot.length);
+  fresh();s.shopZone=room(s.p);s.features=[{k:'shop',p:s.p-1,keeper:true}];
+  const a=make('rice'),b=make('ironShield'),c=make('stone',5);add(a);add(b);add(c);run(()=>drop(a));direction(1);
+  const priceBefore=sellingPrice(a)+sellingPrice(b);
+  assert.equal(floorOffers().length,1);assert.equal(s.gold,0);basket();press(/^まとめ売り/);
+  assert($('content').innerHTML.includes('床 ・ '));assert.throws(()=>press(/G で売る/),/Missing/);
+  press(/小さなおにぎり/);press(/鉄の盾/);const again=press(/^2点を .*G で売る/);again();
+  assert.equal(s.gold,priceBefore);assert.equal(saved().gold,priceBefore);assert(!s.loot.length);assert.equal(s.bag.length,1);assert.equal(s.bag[0],c);
+  fresh();s.shopZone=room(s.p);const o=make('potion');add(o);run(()=>drop(o));sellMany([o.uid]);item(s.p).pin=true;press(/G で売る/);
+  assert.equal(s.gold,0);assert.equal(s.loot.length,1);assert.equal(item(s.p).uid,o.uid);
+  console.log('Coin power, mixed floor and bag sale, no auto-sale, revalidation and replay OK')
+ }
  fresh();finish('return','QA');s.atBase=true;book.base=freshBase();restock();book.bank=10000;assert(save());
  bankScreen();$('amount').value='20';const twice=press('引き出す');twice();assert.equal(book.bank,9980);$('amount').value='20';press('預ける');assert.equal(book.bank,10000);
  const z=make('cacheJar');z.contents=[make('rice')];shelve(z);assert(save());warehouse();press(/^旅籠/);press(/を倉庫へ/);assert(stockpile().some(v=>v.id==='rice'));
@@ -373,6 +391,6 @@ function tests(){
  }
  resetPad();s.traps=[{k:'spike',p:s.p+1,shown:true}];pressDown(east);release(east);assert(dialog);assert(!hold);assert.equal(s.turn,0);
  backTo?.();close();stop();console.log('Input callbacks: eight directions, wait, aim, 500ms timer, drag, secondary, pointercancel, lost capture, blur, pagehide and trap stop OK')
- console.log(ids.length,'distinct 32px items, binary alpha, all details, 80 poses,',Object.keys(beasts).length,'enemy sets (5 poses each), 5 biomes, 12 traps, 18 menu builders OK')
+ console.log(ids.length,'distinct 32px items, binary alpha, all details, 80 poses,',Object.keys(beasts).length,'enemy sets (5 poses each), 5 biomes, 13 traps, 18 menu builders OK')
 }
 new Function('fs','assert','document','window','location','localStorage','setInterval',src.replace('loadWeaponArt();setup();listen();','('+tests+ ')()'))(fs,assert,document,{addEventListener(){}},{search:''},{getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v),removeItem:k=>mem.delete(k)},()=>{})

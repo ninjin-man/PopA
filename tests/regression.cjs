@@ -97,6 +97,7 @@ console.log('Rules, '+total+' items, combat, random sequences OK')
 
 check('play', `
 function autoPlay(seed,mode='trail',smart=true){
+ book.bumpAttack=true;
  newRun(mode,seed);let last=0;
  const find=id=>s.bag.find(o=>o.id===id);
  let tried=new Set();
@@ -131,7 +132,7 @@ function autoPlay(seed,mode='trail',smart=true){
      if(o)return use(o)
     }
   }
-  if(e&&dist(e.p,s.p)===2&&e.alert&&!e.spell.length&&s.local%4!==0)return tick();
+  if(e&&dist(e.p,s.p)===2&&e.alert&&!e.spell.length&&s.local%4!==0)return brace();
   let better=s.bag.find(o=>gear(o)&&worth(o));
   if(better)return use(better);
   if(find('lifeHerb'))return use(find('lifeHerb'));
@@ -286,10 +287,10 @@ function sample(){
  newRun('trail',797);s.mobs=[];s.bag=[];s.loot=[];s.traps=[];s.features=[];effects=[];s.face=1;return s.p
 }
 let p=sample(),e=spawn(p+1,'rat');e.atk=10;
-let seed=s.rnd,expected=Math.ceil((10+roll(2))*.6);s.rnd=seed;brace();assert.equal(s.hp,24-expected);assert(!s.braced);assert.equal(s.turn,1);
-tick();assert(s.hp<=8);
+s.rnd=10000;let seed=s.rnd,expected=10+roll(2);s.rnd=seed;brace();assert.equal(s.hp,24-expected);assert(!s.braced);assert.equal(s.turn,1);
+tick();assert(s.hp>=2&&s.hp<=4);
 p=sample();for(let i of [-1,1])spawn(p+i,'rat').atk=10;
-brace();assert(s.hp>=6&&s.hp<=8);
+s.rnd=10000;brace();assert(s.hp>=2&&s.hp<=4);
 p=sample();e=spawn(p+2,'flare');e.spell=[p];brace();assert.equal(s.hp,s.max-e.atk-4);
 p=sample();e=spawn(p+1,'king',true);s.energy=6;lamp('burst');assert.equal(e.steady,2);assert.equal(s.hp,24);
 lamp('burst');assert(e.spell.length);assert(e.steady===1);
@@ -303,5 +304,5 @@ newRun('trail',797);s.floor=5;floor();e=s.mobs.find(e=>e.boss);s.mobs=[e];
 let track=route(s.exit,s.home,false,true);e.p=track.find(p=>!room(p));assert(e.p);e.alert=0;
 for(let j=0;j<30&&!together(e.p,s.exit);j++)act(e);
 assert(together(e.p,s.exit));
-console.log('Brace, spell bypass, stun resistance, item caps, attack events and guardian return OK')
+console.log('Wait without damage reduction, spell damage, stun resistance, item caps, attack events and guardian return OK')
 `);
