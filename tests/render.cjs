@@ -228,6 +228,30 @@ function tests(){
  fresh();const locked=make('ironSword');locked.pin=true;add(locked);detail(locked);
  assert.throws(()=>press(/^投げる/),/Missing/);assert.equal(s.turn,0);
  fresh();add(make('rice'));wanderer();press(/と解呪の巻物を交換/);assert(s.exchange&&s.bag.some(i=>i.id==='purify'));assert.equal(saved().turn,1);
+ {
+  fresh();for(let f=2;f<=14&&!s.shopZone;f++){s.floor=f;floor()}
+  assert(s.shopZone);s.p=s.rooms[s.shopZone-1].c+W*2;reveal();dirty=true;draw(1234);
+  fs.writeFileSync('qa/keeper.png',field.toBuffer('image/png'))
+ }
+ for(const d of [1,-1,W,-W,W+1,W-1,1-W,-1-W]){
+  fresh();const start=s.p;assert(step(start,d));s.shopZone=room(start);s.zones[start+d]=0;
+  s.features=[{k:'shop',p:start-d,keeper:true}];s.stock=[{...make('rice'),p:start}];s.gold=0;
+  direction(-d);assert(dialog&&$('heading').textContent.includes('店主'));assert.equal(s.turn,0);assert.equal(s.p,start);
+  press(/手に取る/);const cost=shopTotal();assert(cost>0);
+  direction(d);assert(dialog&&$('heading').textContent.includes('お会計'));assert.equal(s.p,start);assert.equal(s.turn,1);
+  assert.throws(()=>press(/支払って出る/),/Missing/);press('店に戻る');assert(!dialog&&!s.wanted&&hasDebt());
+  s.gold=cost;direction(d);const again=press(/支払って出る/);again();
+  assert.equal(s.p,start+d);assert.equal(s.turn,2);assert.equal(s.gold,0);assert(!s.wanted&&!hasDebt());assert.equal(saved().p,s.p);
+  direction(-d);direction(d);assert(!dialog&&s.p===start+d)
+ }
+ {
+  fresh();const start=s.p;s.shopZone=room(start);s.zones[start+1]=0;
+  s.features=[{k:'shop',p:start-1,keeper:true}];s.stock=[{...make('potion'),p:start}];
+  assert(borrow(s.stock[0]));direction(1);press('明細・返品');press(/戻す/);close();
+  direction(1);assert(!dialog&&!hasDebt()&&!s.wanted);direction(-1);assert(borrow(s.stock[0]));
+  direction(1);press(/^盗んで出る/);assert(s.wanted&&s.p===start+1&&s.mobs.filter(e=>e.owner).length===1);assert(saved().wanted)
+ }
+ console.log('Keeper, eight exits, insufficient cash, cancel, exact payment, replay, return, theft and paid re-entry OK');
  fresh();s.gold=1000;s.shopZone=room(s.p);s.stock=[{...make('rice'),p:s.p}];groundDialog();press(/手に取る/);assert.equal(saved().bill.length,1);
  groundDialog();press(/戻す/);assert(!hasDebt()&&!s.bag.length);press(/手に取る/);groundDialog();press(/^支払う/);assert(!hasDebt()&&s.bag.length===1&&s.gold<1000);
  fresh();s.face=1;s.friend={lv:1,hp:2,follow:true};s.companionPos=s.p+1;add(make('herb'));detail(s.bag[0]);assert($('content').innerHTML.includes('リカ'));press(/^投げる/);assert.equal(saved().friend.hp,11);

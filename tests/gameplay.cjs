@@ -43,7 +43,7 @@ function marketRoom(){
 marketRoom();assert(refund(s.bill[0]));assert(!hasDebt());assert.equal(s.stock.length,1);
 marketRoom();let leave=addNew('escape');use(leave);assert(s.bag.includes(leave)&&!s.over&&hasDebt());
 marketRoom();let fee=s.bill[0].fee;use(s.bag[0]);assert(!refund(s.bill[0]));assert(checkout());assert.equal(s.gold,1000-fee);assert(!checkout());valid();
-marketRoom();let j=addNew('cacheJar');assert(packJar(j,s.bag[0]));s.zones[p+1]=0;move(1);assert(s.wanted&&!hasDebt()&&s.mobs.some(e=>e.owner));assert.equal(j.contents.length,1);reload();
+marketRoom();let j=addNew('cacheJar');assert(packJar(j,s.bag[0]));s.zones[p+1]=0;move(1);assert.equal(s.p,p);assert(hasDebt()&&!s.wanted);walkStep(1);assert(s.wanted&&!hasDebt()&&s.mobs.some(e=>e.owner));assert.equal(j.contents.length,1);reload();
 marketRoom();s.p=s.exit;land();assert(s.wanted&&!hasDebt());valid();
 reset();delete s.foodMax;delete s.str;delete s.strMax;reload();assert.equal(s.foodMax,100);assert.equal(s.str,8);
 for(const full of [false,true])for(const busy of [false,true]){
@@ -76,7 +76,16 @@ for(let seed=1;seed<=20;seed++){
   s.floor=f;floor();valid();assert(route(s.p,s.exit,false,true).length);
   if(f===35)assert(s.loot.some(o=>o.id==='forgeJar'));
   if(f===61)assert(s.loot.some(o=>o.id==='wing'||o.id==='sleepStaff'));
-  if(f===2&&s.shopZone)shops++;
+  if(s.shopZone){
+   const owner=s.features.find(a=>a.keeper),r=s.rooms[s.shopZone-1];
+   assert.equal(owner.p,r.c);assert(!terrain(r.c,s));assert.equal(s.stock.length,7);
+   assert.equal(new Set(s.stock.map(o=>o.p)).size,7);
+   for(const o of s.stock){
+    assert.equal(dist(o.p,r.c),1);assert.equal(room(o.p),s.shopZone);
+    assert(!trap(o.p)&&!item(o.p)&&!enemy(o.p)&&!feature(o.p)&&terrain(o.p))
+   }
+   assert(route(s.p,r.c+W,false,true).length);if(f===2)shops++
+  }
   water+=+!!s.water.length;fast+=+s.mobs.some(e=>e.fast);swallow+=+s.mobs.some(e=>e.gullet);count++
  }
 }
