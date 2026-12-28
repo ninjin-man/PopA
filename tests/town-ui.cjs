@@ -36,7 +36,7 @@ const game=fs.readFileSync('index.html','utf8');
     if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/'+name+w+'.png'})
    };
    await page.reload();await check('town');
-   await tap('倉庫 60/60');await check('store');await tap('一時保管');await check('overflow');await back();
+   await tap('倉庫 1000/1000');await check('store');await tap('一時保管');await check('overflow');await back();
    await tap('商店');await check('shop');await back();
    await tap('鍛冶屋');await check('forge');await page.locator('.choice').nth(1).tap();
    await page.locator('.choice').nth(5).tap();await page.locator('.choice').last().tap();await check('preview');
@@ -45,7 +45,7 @@ const game=fs.readFileSync('index.html','utf8');
   await tap('合成する');
   await page.getByText('保護を外して合成',{exact:true}).evaluate(b=>{b.click();b.click()});
   await page.reload();const h=await read();
-  assert.equal(h.overflow.length,0);assert.equal(h.store.length,60);assert.equal(h.store[5].seal,'spear');assert.equal(h.store[5].plus,3);
+  assert.equal(h.overflow.length,0);assert.equal(h.store.length,1000);assert.equal(h.store[5].seal,'spear');assert.equal(h.store[5].plus,3);
   assert.deepEqual(errors,[]);console.log('4 widths, gear fallback, 8 directions, protected confirmation and double click OK')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

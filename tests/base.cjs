@@ -133,4 +133,37 @@ shelve(make('dragonShield'));assert(save());assert(combine(shield,stockpile().at
 localStorage.setItem=()=>{throw Error('quota')};assert(!save());localStorage.setItem=write;blocked=false;load();
 assert(!stockpile().find(o=>o.key===shield.key).seal);assert.equal(stockpile().at(-1).id,'dragonShield');
 console.log('Town fusion, protection, overflow, rollback and no-op rejection OK');
+reset();assert.equal(capacity(),1000);finish('return','test');
+for(let i=0;i<62;i++)shelve(make('sword'));
+book.base.overflow=book.base.store.splice(60);book.base.expansion=10;
+delete book.base.hand;delete book.autoStore;assert(save());load();
+assert.equal(capacity(),1010);assert.equal(book.base.store.length,62);assert.equal(book.base.overflow.length,0);
+assert.equal(book.base.hand.length,0);assert.equal(new Set(townItems().map(o=>o.key)).size,62);
+for(const mode of Object.keys(modes)){
+ reset();book.autoStore=false;book.bank=123;newRun(mode,111,false);
+ const jar=make('cacheJar');jar.contents=[make('potion'),make('rice')];
+ add(jar);add(make('ore',4));add(make('sword'));s.gold=32;
+ finish('clear','qa');assert.equal(s.receipt.hand,3);assert(!s.receipt.materials&&!s.receipt.store);
+ assert(save());load();assert.equal(book.autoStore,false);assert.equal(book.bank,155);
+ h=book.base;assert.equal(h.hand.length,3);assert.equal(stockpile().length,0);
+ assert(!depart('daily',[h.hand[0].key],0,false));assert(!depart('artisan',[h.hand[0].key],0,false));
+ const raw=JSON.parse(lastRaw);raw.book.base.store.push(raw.book.base.hand[1]);assert(!decode(JSON.stringify(raw)));
+ assert(depart('daily',[],0,false));finish('death','qa');assert.equal(h.hand.length,3);
+ assert(depositHome([h.hand[1]]));assert.equal(h.materials.ore,4);
+ assert(depart('trail',[h.hand[0].key],0,false));assert.equal(s.bag[0].contents.length,2);assert.equal(h.hand.length,1);
+ assert(save());load();h=book.base;finish('return','qa');assert.equal(h.hand.length,2);
+ const j=h.hand[1],food=j.contents[1];assert(sellStoredContent(j,food,resale(food)));assert(!sellStoredContent(j,food,resale(food)));
+ assert(depositHome(h.hand));assert.equal(h.hand.length,0);assert.equal(stockpile().length,2);assert(!depositHome([j]));
+ assert(takeHome(h.store[0]));assert.equal(h.hand.length,1);assert.equal(h.store.length,1);
+ assert(depart('trail',[h.store[0].key,h.hand[0].key],0,false));assert.equal(s.bag.length,2);
+ book.autoStore=true;finish('return','qa');assert.equal(h.store.length,2);assert.equal(h.hand.length,0);
+}
+reset();book.autoStore=false;h=book.base;
+for(let i=0;i<CAP;i++)add(make('sword'));finish('return','qa');assert.equal(h.hand.length,CAP);
+for(let i=0;i<capacity();i++)shelve(make('sword'));assert(!takeHome(h.store[0]));
+assert(depart('daily',[],0,false));add(make('spear'));add(make('ore',5));finish('clear','qa');
+assert.equal(s.receipt.hand,0);assert.equal(s.receipt.overflow,1);assert.equal(s.receipt.materials,1);
+assert(save());load();assert.equal(townItems().length,1021);assert.equal(book.base.materials.ore,5);
+assert.equal(book.base.overflow[0].id,'spear');assert.equal(book.base.hand.length,CAP);
+console.log('1000 slots, upgrade migration, manual returns across six modes, full hand, jars, sale, deposit, departure and reload OK');
 })();`,{crypto:require('node:crypto').webcrypto,console,assert,localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)}});

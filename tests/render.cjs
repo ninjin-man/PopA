@@ -191,6 +191,20 @@ function tests(){
   stopDungeonMusic();audio=priorAudio;book.music=priorMusic;book.bank=oldBank;book.base=oldBase;
  }
  {
+  fresh();book.base=freshBase();restock();menu();press('所持品');assert($('heading').textContent.startsWith('道具'));close();
+  menu();press('設定');press(/^帰還後に自動/);assert.equal(book.autoStore,false);close();
+  const pouch=make('cacheJar');pouch.contents=[make('herb')];add(pouch);finish('return','qa');refresh();
+  assert($('content').innerHTML.includes('所持品 ＋1 枠'));press('拠点へ');press(/^所持品 1/);press(/^旅籠/);
+  const put=press('倉庫に預ける');put();assert.equal(stockpile().length,1);assert.equal(book.base.hand.length,0);
+  press('倉庫から取り出す');press(/^旅籠/);press('所持品に移す');backTo();assert($('heading').textContent.startsWith('所持品'));
+  assert.equal(book.base.hand[0].contents[0].id,'herb');press('すべて預ける');backTo();press('設定');press(/^帰還後に自動/);
+  assert.equal(book.autoStore,true);backTo();assert.equal($('heading').textContent,'灯環の街');
+  while(stockpile().length<1000)shelve(make('sword'));shelve(make('potion'));warehouse();
+  assert(commands.length<60);press(/次へ/);assert($('content').innerHTML.includes('2 / 26'));press('‹ 前へ');
+  press('一時保管');assert.equal(book.base.overflow.length,1);
+  book.base=freshBase();restock();close();
+ }
+ {
   fresh();const herbFull=make('herb');assert(info(herbFull).includes('今回は最大HP＋1'));assert(info(herbFull).includes('満腹度＋5'));
   assert(info(make('bigRice')).includes('今回は最大満腹度＋4'));s.food=s.foodMax=199;assert(info(make('bigRice')).includes('今回は最大満腹度＋1'));
   s.aliases.herb='白い草';assert(!info(herbFull).includes('最大HP'));

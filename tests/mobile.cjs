@@ -21,7 +21,7 @@ const url=pathToFileURL(require('node:path').resolve('index.html')).href;
    localStorage[key]=JSON.stringify(a)
   });
   await t.reload();await t.locator('#ground').tap();await tap('帰還する');await tap('拠点へ');await t.reload();
-  for(const label of ['倉庫 3/60','素材倉庫','銀行','商店','鍛冶屋','図鑑','工房 IC','スキル屋','教会','裏商人','戦績']){
+  for(const label of ['所持品 0/20','設定','倉庫 3/1000','素材倉庫','銀行','商店','鍛冶屋','図鑑','工房 IC','スキル屋','教会','裏商人','戦績']){
    await tap(label);assert(await t.locator('#content').evaluate(e=>e.scrollWidth<=e.clientWidth+1),label);await back()
   }
   const choice=(n=0)=>t.locator('.choice').nth(n).tap();
