@@ -174,6 +174,23 @@ function tests(){
   s.face=dirs.find(d=>step(s.p,d));assert(s.face);reveal()
  }
  {
+  fresh();
+  const priorAudio=audio,priorMusic=book.music,oldBank=book.bank,oldBase=book.base;
+  book.base=freshBase();restock();book.music=true;
+  let stops=0,disconnected=0;
+  audio={state:'running',currentTime:0,createGain:()=>({gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}}),
+   createOscillator:()=>({frequency:{},connect:b=>b,start(){},stop(t){if(t===undefined)stops++},disconnect(){disconnected++}})};
+  newRun('daily',22,false);s.opened=true;add(make('sword'));s.gold=123;
+  musicTick();assert.equal(musicNodes.size,2);
+  s.floor=s.end;s.p=s.exit;s.mobs=[];descend();refresh();
+  assert.equal($('game').dataset.scene,'town');assert.equal($('veil').dataset.scene,'town');
+  assert($('content').innerHTML.includes('銀行 ＋123 G'));assert.equal(stops,2);assert.equal(disconnected,2);
+  press('拠点へ');musicTick();assert.equal(song,0);assert.equal(musicNodes.size,0);
+  assert.equal($('game').dataset.scene,'town');assert.equal(book.bank,oldBank+123);
+  fresh();musicTick();assert.equal($('game').dataset.scene,'dungeon');assert.equal(musicNodes.size,2);
+  stopDungeonMusic();audio=priorAudio;book.music=priorMusic;book.bank=oldBank;book.base=oldBase;
+ }
+ {
   fresh();const herbFull=make('herb');assert(info(herbFull).includes('今回は最大HP＋1'));assert(info(herbFull).includes('満腹度＋5'));
   assert(info(make('bigRice')).includes('今回は最大満腹度＋4'));s.food=s.foodMax=199;assert(info(make('bigRice')).includes('今回は最大満腹度＋1'));
   s.aliases.herb='白い草';assert(!info(herbFull).includes('最大HP'));

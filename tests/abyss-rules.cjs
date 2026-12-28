@@ -16,7 +16,7 @@ function game(path){
    newRun('abyss',seed);
    assert.equal(pot(),4);assert.equal(s.energy,4);
    const rewards=[],guardians=[];let trips=0;
-   const vault=JSON.stringify(book.base),bank=book.bank;
+   const vault=JSON.parse(JSON.stringify(book.base)),bank=book.bank;let gold;
    for(let f=1;f<=99;f++){
     assert.equal(s.floor,f);
     if(s.traps.some(t=>t.k==='trip')){assert(f>=10&&!s.boss);trips++}
@@ -48,13 +48,19 @@ function game(path){
      descend();assert.equal(s.floor,f);assert(!s.over);
      hit(s.mobs.find(q=>q.boss),e.hp);assert(!bossAlive());s.sideGuardians=true
     }
+    if(f===99){
+     s.gold=99;gold=s.gold;
+     for(const item of s.bag){
+      const o={...item,key:++vault.serial};delete o.uid;delete o.p;delete o.unchecked;(vault.store.length<capacity()?vault.store:vault.overflow).push(o)
+     }
+    }
     descend()
    }
    assert(trips>0);
    assert.deepEqual(rewards,[4,9,16,26,41,61]);
    assert.deepEqual(guardians,[[33,'bell'],[66,'moon'],[99,'king']]);
-   assert.equal(s.over,'clear');assert.equal(book.bank,bank);
-   assert.equal(JSON.stringify(book.base),vault);assert(!s.gold&&!s.bag.length);
+   assert.equal(s.over,'clear');assert.equal(book.bank,bank+gold);
+   assert.deepEqual(book.base,vault);assert(!s.gold&&!s.bag.length);
    resume(serialize());assert.equal(s.over,'clear')
   }
  }

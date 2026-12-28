@@ -67,6 +67,8 @@ footer{background:radial-gradient(ellipse at 30% 0%,#203242,transparent 60%),lin
 #actions .on,#actions #ground.on{background:linear-gradient(#846139,#52311f);border-color:#edbf68;color:#ffe4a7}
 .left footer{flex-direction:row-reverse}
 #veil{position:absolute;inset:0;background:#030813a8;display:grid;align-items:end;padding:9px;z-index:5}
+#veil[data-scene="town"]{align-items:center;background:radial-gradient(ellipse at 50% 38%,#344264,#152039 64%,#080e1c)}
+#game[data-scene="town"]>:not(#veil){visibility:hidden}
 #veil[hidden],[hidden]{display:none!important}
 #sheet{max-height:100%;min-height:0;background:linear-gradient(155deg,#203347,#101a29 56%);border:2px solid #bb9958;box-shadow:inset 0 0 0 3px #0c1420,0 10px 30px #0008;border-radius:9px;display:flex;flex-direction:column;overflow:hidden;width:100%}
 #title{display:flex;align-items:center;gap:7px;border-bottom:1px solid #526073;margin:0 7px 0 15px;min-height:54px}
@@ -420,10 +422,10 @@ const W=51,H=49,N=W*H,dirs=[-W-1,-W,-W+1,-1,1,W-1,W,W+1],card=[1,-1,W,-W],
 const modes={
  trail:['灯環の迷宮',15,'五つの領域を越え、最深部の灯を取り戻す。帰還すると全品と所持金を預けられる。'],
  artisan:['工匠の迷宮',15,'持ち込みはIC制作品のみ。所持金なし。帰還品は保管。'],
- deep:['忘却の縦穴',30,'持ち込みなし。草・巻物・腕輪の多くは未識別で始まる。'],
- daily:['今日の遺跡',9,'日本時間で毎日変わる共通の地形。装備の継承なし。'],
- snares:['罠師の回廊',9,'持込・持帰なし。見える罠を拾い、敵に踏ませよう。'],
- abyss:['無明の深淵',99,'持込・持帰なし。未識別の道具を見極め、六つの灯を選ぶ。33・66階の守り手は回避可。99階で決戦。']
+ deep:['忘却の縦穴',30,'持込なし。踏破時のみ持ち帰り可。草・巻物・腕輪の多くは未識別で始まる。'],
+ daily:['今日の遺跡',9,'日本時間で毎日変わる共通の地形。持込なし。踏破時のみ持ち帰り可。'],
+ snares:['罠師の回廊',9,'持込なし。踏破時のみ持ち帰り可。見える罠を拾い、敵に踏ませよう。'],
+ abyss:['無明の深淵',99,'持込なし。踏破時のみ持ち帰り可。未識別の道具を見極め、六つの灯を選ぶ。33・66階の守り手は回避可。99階で決戦。']
 };
 const themes=['苔灯の回廊','水晶の洞','茜の炉跡','月白の庭','星喰いの神殿'];
 const beasts={
@@ -614,10 +616,13 @@ function migrate(){
 function settle(outcome,safe){
  if(!book.base||s.practice)return;
  const h=book.base;
- if(safe&&returns(s.mode)){
+ if(safe&&(outcome==='clear'||returns(s.mode))){
+  const stored=h.store.length,extra=h.overflow.length;
   s.receipt={count:s.bag.length,gold:s.gold};
   for(const o of s.bag)shelve(o);
   book.bank+=s.gold;
+  const store=h.store.length-stored,overflow=h.overflow.length-extra;
+  Object.assign(s.receipt,{store,overflow,materials:s.bag.length-store-overflow,balance:book.bank});
  }
  if(returns(s.mode)){
   if(outcome==='death'){
@@ -4101,7 +4106,7 @@ function note(f,d=.07,v=.03,delay=0,type='triangle'){
  if(!audio||audio.state!=='running')return;
  let a=audio.createOscillator(),b=audio.createGain(),t=audio.currentTime+delay;
  a.type=type;a.frequency.value=f;b.gain.setValueAtTime(.0001,t);b.gain.exponentialRampToValueAtTime(v,t+.008);b.gain.exponentialRampToValueAtTime(.0001,t+d);
- a.connect(b).connect(audio.destination);a.start(t);a.stop(t+d+.015)
+ a.connect(b).connect(audio.destination);a.start(t);a.stop(t+d+.015);return a
 }
 function playFX(a){
  if(!book.sound)return;
@@ -4114,12 +4119,23 @@ function playFX(a){
  else if(has('walk'))note(117,.05,.03);
  if(has('hurt'))note(87,.19,.048,.09,'square')
 }
-setInterval(()=>{
- if(!book.music||document.hidden||!audio)return;
+const musicNodes=new Set();
+function musicNote(...args){
+ const node=note(...args);
+ if(node){musicNodes.add(node);node.onended=()=>musicNodes.delete(node)}
+}
+function stopDungeonMusic(){
+ song=0;
+ for(const node of musicNodes){node.stop();node.disconnect()}
+ musicNodes.clear()
+}
+function musicTick(){
+ if(!s||s.over||!book.music||document.hidden||!audio){stopDungeonMusic();return}
  let m=[0,7,10,14,10,7,5,7,3,10,12,15,14,10,7,5,0,5,7,12,14,15,12,10,-2,5,7,10,7,5,3,-2],n=song++%32;
- let hz=110*2**(((s.over?5:s.boss?-5:[0,3,-2,5,2][s.biome])+m[s.over?n%8:s.boss?(n*3)%32:n])/12);
- if(n%4===0)note(hz/2,1.5,.042);if(n%8!==7)note(hz*2,.66,.017);if(n%8===2)note(hz*4,.9,.009,.12,'sine')
-},360);
+ let hz=110*2**(((s.boss?-5:[0,3,-2,5,2][s.biome])+m[s.boss?(n*3)%32:n])/12);
+ if(n%4===0)musicNote(hz/2,1.5,.042);if(n%8!==7)musicNote(hz*2,.66,.017);if(n%8===2)musicNote(hz*4,.9,.009,.12,'sine')
+}
+setInterval(musicTick,360);
 const groundText=()=>s.drill==='free'?(s.editing?'配置':'足元'):s.drill==='trap'?'罠選択':practice&&!s.mobs.length?'次へ':item(s.p)?'足元':({exit:s.floor===s.end?'祭壇':'階段',home:'帰還',shop:'商店',forge:'合成',spring:'泉'})[feature(s.p)?.k]||'足元';
 function hud(){
  const boss=s.mobs.find(e=>e.boss&&seenMob(e));
@@ -4153,6 +4169,7 @@ function hud(){
 }
 let trapTimer=0;
 function refresh(){
+ if(s.over)stopDungeonMusic();
  if(!practice&&!s.over&&!s.turn&&!s.opened){
   s.opened=true;const tag=document.createElement('div');tag.id='arrival';tag.textContent=modes[s.mode][0];stage.append(tag);setTimeout(()=>tag.remove(),2250)
  }
@@ -4163,7 +4180,7 @@ function refresh(){
  if(pause&&book.motion){clearTimeout(trapTimer);const run=s;trapTimer=setTimeout(()=>{if(s===run&&!blocked){if(s.over)result();else if(s.pending)offers()}},780);return}if(s.over){if(s.atBase)town();else result()}else if(s.pending==='gift')offers()}
 function corridorChoice(){return !room(s.p)&&card.filter(d=>on(s.p+d)).length>2}
 function stop(){if(planned.length){planned=[];dirty=true}clearTimeout(hold);hold=0;clearTimeout(auto);auto=0;document.querySelector('.held')?.classList.remove('held');if(!aiming&&$('hint').textContent.includes('タップで停止'))btn('hint','')}
-function close(){if(blocked)return;commands=[];dialog=false;$('veil').hidden=true;backTo=null}
+function close(){if(blocked)return;commands=[];dialog=false;$('game').dataset.scene='dungeon';$('veil').hidden=true;backTo=null}
 function run(fn){
  if(blocked||s.over||s.pending||dialog&&s.atBase)return;
  if(s.editing)return drillMenu();
@@ -4194,7 +4211,10 @@ function show(title,build,back,mandatory=false,itemPage=false,offset=0){
  if(blocked)return;
  itemNav=itemPage;$('sheet').classList.toggle('itemNav',itemPage);
  $('back').textContent=itemPage?'‹ 戻る':'‹';
- $('sheet').classList.toggle('town',!!s.over&&!practice);stop();commands=[];backTo=back;dialog=true;$('veil').hidden=false;$('back').hidden=!back;$('close').hidden=mandatory||!!s.over;
+ const townScene=!!s.over&&!practice;
+ if(townScene)stopDungeonMusic();
+ $('game').dataset.scene=$('veil').dataset.scene=townScene?'town':'dungeon';
+ $('sheet').classList.toggle('town',townScene);stop();commands=[];backTo=back;dialog=true;$('veil').hidden=false;$('back').hidden=!back;$('close').hidden=mandatory||!!s.over;
  $('sheet').style.setProperty('--hall',/鍛冶|合成|改造/.test(title)?'#873e24':/商|銀行/.test(title)?'#276452':/倉庫|保管/.test(title)?'#305582':/図鑑|研究/.test(title)?'#67477d':'#625330');
  $('heading').textContent=title;btn('content',build());$('content').scrollTop=offset
 }
@@ -4242,7 +4262,7 @@ function floorMenu(o){
  function go(fn){if(item(s.p)===o)run(fn)}
  const useNow=()=>{
   if(['changeJar','forgeJar','identifyScroll'].includes(o.id))return showItem('対象を選ぶ',()=>targets(o).map(t=>rowItem(t,()=>go(()=>use(o,t)))).join('')||para('対象なし'),groundDialog);
-  if(k==='escape'||o.id==='escapeJar')return confirmAction('帰還',returns(s.mode)?'この道具を使って帰還します。':'この迷宮からは持ち帰れません。','帰還する',()=>go(()=>use(o)),groundDialog);
+  if(k==='escape'||o.id==='escapeJar')return confirmAction('帰還',returns(s.mode)?'この道具を使って帰還します。':'途中帰還では道具と所持金を失います。','帰還する',()=>go(()=>use(o)),groundDialog);
   go(()=>use(o))
  };
  showItem('足元　'+label(o),()=>para(info(o))+sealPanel(o,groundDialog)+itemCaution(o)+para(jarSummary(o)||gearHint(o)||'向き　'+keys[dirs.indexOf(s.face)])+
@@ -4690,7 +4710,7 @@ function bankScreen(){
   if(!validAmount(n)||!n||n>(deposit?h.purse:book.bank))return $('notice').textContent='残高以内の正の整数を入力してください。';
   transact(()=>transfer(n,deposit),bankScreen)()
  }
- sheet('銀行',()=>sub('預金 '+book.bank+' G　財布 '+h.purse+' G')+para('帰還時は全額入金。出発時に預金から直接持ち出せます。財布も街に残ります。施設では財布、預金の順に支払います。')+
+ sheet('銀行',()=>sub('預金 '+book.bank+' G　財布 '+h.purse+' G')+para('全迷宮の踏破時と灯環・工匠の途中帰還時に全額入金。出発時に預金から直接持ち出せます。財布も街に残ります。施設では財布、預金の順に支払います。')+
  amountInput()+'<small id="notice"></small>'+pair(action('預ける',()=>moveCash(true)),action('引き出す',()=>moveCash(false))))
 }
 function begin(k,back){
@@ -4723,7 +4743,7 @@ function begin(k,back){
   if(!plan||plan.slots>CAP)return;
   offer('出発の確認',modes[k][0]+'　Lv 1　'+plan.slots+' 枠　'+gold+' G<br>'+
    (kit?'初期支給あり':'初期支給なし')+'<br>'+plan.items.map(homeItem).join('、')+
-   '<br>死亡・放棄で持ち出した品とお金を失います。'+(returns(k)?'':'この迷宮では持ち帰りもできません。'),'出発する',
+   '<br>死亡・放棄で持ち出した品とお金を失います。'+(returns(k)?'':'道具・所持金の持ち帰りは踏破時のみです。'),'出発する',
    ()=>depart(k,keys,gold,kit),()=>paint(),()=>{close();stop();flying=[];aiming=false;refresh()})
  }
  paint()
@@ -4866,7 +4886,7 @@ function settings(back=moreMenu){
   const active=book[key]??initial;
   return choice(null,title,'',()=>{book[key]=!active;dirty=true;if(save()){hud();draw(performance.now());settings(back)}},active?'オン':'オフ')
  }).join('')+['効果音','音楽','ミニマップ','左利き配置','動きの演出'].map((n,i)=>{
-  let k=['sound','music','mini','left','motion'][i];return choice(null,n,'',()=>{book[k]=!book[k];if(k==='motion'){flying=[];shake=0;dirty=true;draw(performance.now())}unlock();if(k==='sound'&&book.sound)note(660);save();hud();settings(back)},book[k]?'オン':'オフ')
+  let k=['sound','music','mini','left','motion'][i];return choice(null,n,'',()=>{book[k]=!book[k];if(k==='music'&&!book.music)stopDungeonMusic();if(k==='motion'){flying=[];shake=0;dirty=true;draw(performance.now())}unlock();if(k==='sound'&&book.sound)note(660);save();hud();settings(back)},book[k]?'オン':'オフ')
  }).join('')+sub('長押しの速さ')+pair(...[215,145,98].map((n,i)=>action(['ゆっくり','標準','速い'][i],()=>{book.speed=n;save();settings(back)},book.speed===n?'yes':'')))+para('歩行は0.5秒長押しで連続移動。設定はこの端末に保存。'),back)
 }
 function historyDialog(back=moreMenu){
@@ -5032,7 +5052,7 @@ function detail(o,returnJar=null){
   if(['changeJar','forgeJar','identifyScroll'].includes(o.id)){
    showItem('対象を選ぶ',()=>para(info(o))+(targets(o).map(t=>rowItem(t,()=>run(()=>use(o,t)))).join('')||para('対象になる持ち物がない。')),back);return
   }
-  if(k==='escape'||o.id==='escapeJar')return confirmAction('迷宮を出る',returns(s.mode)?'使った道具以外の全品と所持金を預けます。':'この迷宮からは持ち出せません。','帰還する',()=>run(()=>use(o)),back);
+  if(k==='escape'||o.id==='escapeJar')return confirmAction('迷宮を出る',returns(s.mode)?'使った道具以外の全品と所持金を預けます。':'途中帰還では道具と所持金を失います。','帰還する',()=>run(()=>use(o)),back);
   run(()=>use(o))
  };
  showItem(label(o),()=>'<div class="hero">'+icon(itemIcon(o))+'<div>'+info(o)+(!o.unchecked&&o.plus?'　強化＋'+o.plus:'')+'<small>'+categories[k]+'　'+(unknown(o)?'未識別':price(o)+' G')+'</small></div></div>'+
@@ -5089,15 +5109,19 @@ function groundDialog(){
  if(a?.k==='shop'&&s.wanted)return show('無人の店',()=>para('店主はあなたを追っている。'));
  if(a?.k==='shop')return s.shopZone?basket():shop();
  if(a?.k==='home'&&(s.wanted||s.bill?.length))return show('帰還の紋',()=>para('未精算・追跡中は帰還できない。階段へ向かおう。'));
- if(a?.k==='home')return confirmAction('帰還の紋',returns(s.mode)?'全品を識別して預け、所持金を入金します。':'今回の旅を終えます。この迷宮からは持ち出せません。','帰還する',()=>run(()=>finish('return','帰還の紋')));
+ if(a?.k==='home')return confirmAction('帰還の紋',returns(s.mode)?'全品を識別して預け、所持金を入金します。':'今回の旅を終えます。途中帰還では道具と所持金を失います。','帰還する',()=>run(()=>finish('return','帰還の紋')));
  if(a?.k==='spring')return show('水鏡の泉',()=>para('一度だけ願いが叶う。')+['HP全回復','灯を満たす','満腹度を50回復'].map((n,i)=>choice(['heart','lamp','food'][i],n,'',()=>run(()=>{if(i===0)heal(s.max);if(i===1)s.energy=6;if(i===2)feed(50);s.features.splice(s.features.indexOf(a),1);say('泉の水を飲んだ。');tick()}))).join(''));
  show('足元',()=>para('足元には何もない。')+pair(action('周りを調べる',()=>run(()=>{let n=0;for(let t of s.traps)if(near(t.p,s.p)){t.shown=true;n++}say(n?'罠が見つかった！':'罠は見当たらない。');tick()})),action('持ち物',inventory)))
+}
+function receiptText(r){
+ if(r.store==null)return para('保管 '+r.count+' 枠　銀行へ '+r.gold+' G 入金');
+ return para('倉庫 '+r.store+' 枠　素材倉庫 '+r.materials+' 枠分'+(r.overflow?'　 一時保管 '+r.overflow+' 枠':'')+'<br>銀行 ＋'+r.gold+' G　預金 '+r.balance+' G');
 }
 function result(){
  if(practice)return drillMenu();
  let win=s.over==='clear',dead=s.over==='death';
  show(win?'踏破　灯が戻った':dead?'力尽きた…':s.over==='abandon'?'冒険を放棄した':'無事に帰還した',()=>'<div class="hero">'+icon(win?'lamp':dead?(ribbon?'ribbon64':'herodown'):'chest')+'<div><b>'+modes[s.mode][0]+'　B'+s.floor+'F</b><small>'+s.cause+'</small></div></div>'+
- (s.receipt?para('倉庫へ '+s.receipt.count+' 枠分を保管　銀行へ '+s.receipt.gold+' G 入金'):para(dead||s.over==='abandon'?'今回の所持品と所持金を失った。拠点の資産は無事だ。':'持ち出しなし。戦績を記録した。'))+
+ (s.receipt?receiptText(s.receipt):para(dead||s.over==='abandon'?'今回の所持品と所持金を失った。拠点の資産は無事だ。':win?'旧版の踏破記録です。保管明細はありません。':'途中帰還のため、道具と所持金は持ち帰れません。'))+
  (s.loss?.length?para(s.loss.join('、')):'')+(s.receipt?.sp?para('＋'+s.receipt.sp+' SP　商店の限定品が更新されました。'):'')+
  para('Lv '+s.lv+'　'+s.turn+' 手　討伐 '+s.kills+' 体')+
  action('拠点へ',()=>{s.atBase=true;if(save())town()},'yes')+pair(action('もう一度挑む',()=>begin(s.mode,result)),action('戦績',()=>records(result))),null,true)

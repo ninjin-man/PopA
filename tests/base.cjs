@@ -78,8 +78,25 @@ assert(orderItem('windBlade'));order=h.order;
 assert(depart('trail',[],0,false));hurt(999,'test');assert(h.order);
 for(let i=0;i<rate(order.id).days;i++){assert(depart('trail',[],0,false));s.floor=2;finish('return','test')}
 before=funds();assert(deliver(order.key,false));assert(!deliver(order.key,false));assert.equal(funds(),before);assert(save());
-for(const k of ['deep','daily','abyss']){
- assert(depart(k,[],0,true));s.gold=99;finish('clear','test');assert.equal(funds(),before);assert.equal(stockpile().length,1)
+for(const k of Object.keys(modes)){
+ reset();finish('return','test');book.bank=77;
+ assert(depart(k,[],0,false));
+ const pot=make('cacheJar');pot.contents=[make('herb'),make('rice'),make('potion')];
+ const blade=make('sword');blade.plus=4;add(blade);s.weapon=blade.uid;add(pot);add(make('ore',3));
+ if(k==='daily')for(let i=0;i<BASE.capacity;i++)shelve(make('sword'));
+ const n=stockpile().length;
+ s.gold=99;s.floor=s.end;s.mobs=[];s.p=s.exit;descend();
+ assert.equal(s.over,'clear');assert.equal(s.receipt.overflow,k==='daily'?2:0);
+ assert.equal(s.receipt.materials,1);assert.equal(s.receipt.balance,176);
+ assert(save());load();finish('clear','duplicate');
+ assert.equal(funds(),176);assert.equal(stockpile().length,n+2);
+ assert.equal(stockpile()[n].plus,4);assert.equal(stockpile()[n+1].contents.map(o=>o.id).join(','),'herb,rice,potion');
+ assert.equal(book.base.materials.ore,3);assert(!s.bag.length&&!s.gold&&!s.weapon);
+ for(const outcome of ['death','abandon','return']){
+  reset();newRun(k,123,false);add(make('sword'));s.gold=50;finish(outcome,'test');
+  const keep=outcome==='return'&&['trail','artisan'].includes(k);
+  assert.equal(book.bank,keep?50:0);assert.equal(stockpile().length,keep?1:0)
+ }
 }
 for(const id of [...BASE.fixed,...BASE.random,...BASE.advanced,...Object.keys(BASE.rare)]){
  assert(Number.isFinite(basePrice(id)));assert(resale(stockItem(id))<basePrice(id))
