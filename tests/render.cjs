@@ -375,6 +375,33 @@ function tests(){
   s.aliases={};s.hp=s.max;book.motion=false;book.music=false;book.sound=false;reveal()
  }
  resetPad();listen();
+ {
+  const checkBack=()=>{assert(dialog&&$('close').hidden&&!$('back').hidden);assert.equal($('back').textContent,'‹ 戻る')};
+  fresh();const jar=make('cacheJar');jar.contents=[make('rice')];add(jar);add(make('potion'));
+  inventory();assert(!$('close').hidden);$('content').scrollTop=126;press(/^旅籠/);checkBack();
+  $('content').scrollTop=29;press(/^小さな/);checkBack();$('back').onclick();checkBack();assert.equal($('content').scrollTop,29);
+  press('その他');checkBack();$('veil').onclick({target:$('veil')});checkBack();assert($('heading').textContent.startsWith('旅籠'));
+  $('back').onclick();assert.equal($('content').scrollTop,126);assert(!$('close').hidden);press(/^回復薬/);checkBack();$('back').onclick();assert.equal(s.turn,0);
+  for(const fromBag of [true,false])for(const full of [true,false]){
+   fresh();const give=make('stone',7),get=make('cacheJar');get.contents=[make('herb')];add(give);get.p=s.p;s.loot.push(get);
+   if(full)while(s.bag.length<CAP)add(make('rice'));
+   const count=s.bag.length;
+   if(fromBag){inventory();press(/^投げ石/);checkBack()}
+   else{$('ground').onclick();checkBack();press('交換');checkBack()}
+   const replay=press(fromBag?'交換':/^投げ石/);replay();
+   assert.equal(s.turn,1);assert.equal(s.bag.length,count);assert.equal(s.bag[0],get);assert.equal(item(s.p).uid,give.uid);assert.equal(item(s.p).n,7);
+   assert.equal(saved().bag[0].contents[0].id,'herb');assert.equal(saved().loot.length,1);
+   openJar('旅籠');press('交換');assert.equal(s.bag[0].uid,give.uid);assert.equal(item(s.p).contents[0].id,'herb');assert.equal(saved().turn,2)
+  }
+  fresh();const a=make('ironSword'),b=make('rice');add(a);b.p=s.p;s.loot.push(b);
+  a.pin=true;detail(a);assert.throws(()=>press('交換'),/Missing/);a.pin=false;s.weapon=a.uid;a.cursed=true;detail(a);assert.throws(()=>press('外して交換'),/Missing/);
+  a.cursed=false;detail(a);s.loot=[{...make('potion'),p:s.p}];press('外して交換');assert.equal(s.turn,0);assert.equal(s.weapon,a.uid);
+  detail(a);press('外して交換');assert(!s.weapon&&item(s.p)===a);assert.equal(s.turn,1);
+  fresh();const stack1=make('stone',3),stack2=make('stone',4),rice=make('rice');add(stack1);add(rice);stack2.p=s.p;s.loot.push(stack2);
+  swapGround(rice);assert.equal(s.bag.length,1);assert.equal(s.bag[0].n,7);assert.equal(item(s.p),rice);
+  console.log('One-level item navigation, offset restoration, pack and ground swaps, containers, stacks, stale targets, protection and replay OK')
+ }
+
  for(const b of buttons){
   resetPad();const start=s.p;
   $('face').onclick();pressDown(b);release(b);assert.equal(s.turn,0);assert.equal(s.p,start);
