@@ -94,7 +94,7 @@ function tests(){
  }
  book.base=freshBase();restock();newRun('trail',1234,false);s.mobs=[];s.loot=[];s.features=[];s.traps=[];s.aliases={};s.opened=true;book.motion=false;
  for(const id of ['cacheJar','fusionJar','forgeJar','changeJar','ironSword','spear','potion','bigRice','ironShield','stone'])add(make(id,id==='stone'?4:1));
- menu();assert.equal(commands.length,6);press(/^灯術/);assert($('content').innerHTML.includes('残像'));backTo();press('その他');press('履歴');close();
+ menu();assert.equal(commands.length,8);press(/^灯術/);assert($('content').innerHTML.includes('残像'));backTo();press('その他');press('履歴');close();
  inventory();press('技・登録');press(/^灯術/);assert.equal(s.turn,0);close();
  function openJar(name){inventory(0);press(new RegExp('^'+name))}
  const initialBag=s.bag;
@@ -173,6 +173,22 @@ function tests(){
   s.face=dirs.find(d=>step(s.p,d));assert(s.face);reveal()
  }
  {
+  fresh();s.log=[];say('一つ前');say('浮遊が必要だ。','red');say('浮遊が必要だ。','red');hud();
+  assert($('log').innerHTML.includes('×2')&&$('log').innerHTML.includes('一つ前'));assert.equal(s.log.length,3);
+  s.turn++;say('浮遊が必要だ。','red');hud();assert(!$('log').innerHTML.includes('×3'));
+  assert.equal(itemDefs.shieldScroll.desc,itemDefs.guardJar.desc);assert(itemDefs.guardJar.desc.includes('守りが2'));
+  fresh();menu();press('設定');press(/^被弾時/);assert.equal(book.turnOnHit,false);press(/^被弾時/);assert(book.turnOnHit);
+  press(/^マス目/);assert(book.squareGrid);press(/^マス目/);press(/^地図に足跡/);assert.equal(book.trail,false);press(/^地図に足跡/);
+  backTo();press('履歴');backTo();assert.equal($('heading').textContent,'メニュー');assert.equal(s.turn,0);
+  fresh();s.aliases.sleepStaff='銀の杖';const goods=make('sleepStaff');add(goods);inventory();assert(!$('content').innerHTML.includes('売 '+sellingPrice(goods)+' G'));
+  s.shopZone=room(s.p);inventory();assert($('content').innerHTML.includes('売 '+sellingPrice(goods)+' G'));assert(!$('content').innerHTML.includes(itemDefs.sleepStaff.name));
+  goods.pin=true;assert(!inventoryTag(goods));goods.pin=false;s.bill=[{uid:goods.uid}];assert(!inventoryTag(goods));s.bill=[];s.wanted=true;assert(!inventoryTag(goods));close();
+  fresh();s.shopZone=room(s.p);s.features=[{k:'shop',p:s.p+1,keeper:true}];s.face=1;hud();assert($('atk').innerHTML.includes('話す'));run(attack);assert(dialog&&$('heading').textContent.includes('店主'));assert.equal(s.turn,0);close();
+  fresh();s.face=-1;s.features=[{k:'wanderer',p:s.p-1}];run(attack);assert(dialog&&$('heading').textContent.includes('リカ'));assert.equal(s.turn,0);close();
+  fresh();s.face=W;s.friend={lv:1,hp:8};s.companionPos=s.p+W;run(attack);assert(dialog);press('追従だけにする');assert(s.friend.follow);assert.equal(s.turn,0);
+  fresh();s.hp=8;const hitter=spawn(s.p+1,'rat');harmBy(hitter,4);hud();assert($('stats').innerHTML.includes('危険'));s.mobs=[];tick();hud();assert(!$('stats').innerHTML.includes('危険'));
+  fresh();s.face=1;spawn(s.p-W,'rat');run(attack);assert.equal(saved().face,-W);assert.equal(saved().turn,1);
+  console.log('Dialog navigation, hit settings, critical warning, facing persistence and zero-turn speaker OK');
   fresh();menu();press(/^灯術/);press(/^残像/);assert.equal(saved().energy,0);assert.equal(saved().turn,1);assert(s.decoy);
   fresh();spawn(s.p+1,'tank');menu();press(/^灯術/);press(/^灯環の波/);assert.equal(saved().turn,1);assert(s.energy<3);
   fresh();spawn(s.p+1,'tank');menu();press(/^灯術/);press(/^獣の技を映す/);assert.equal(saved().turn,1);assert.equal(saved().energy,1);assert(s.beast);

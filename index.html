@@ -110,6 +110,7 @@ small{font-weight:500;font-size:12px;color:var(--gray)}
 .places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 .places button{font-size:13px;padding:5px 1px;min-height:44px}
 .legend{margin:11px 0;display:flex;gap:4px 12px;flex-wrap:wrap;font-size:12px;color:#d9e2df}
+#stats span.dangerHit{background:#79262c;color:#fff3bf}
 #stats span:first-child{color:#fce3a8;font-variant-numeric:tabular-nums}
 #pad button.aimdir{box-shadow:inset 0 0 0 2px #ffe3a0;color:var(--gold)}
 #fullmap{max-width:min(43dvh,100%);border:1px solid #52687a}
@@ -344,7 +345,7 @@ Object.assign(itemDefs,{
  blastScroll:{name:'爆発の巻物',value:55,kind:'scroll',effect:'blast',desc:'フロアの敵全員に5ダメージ。'},
  quakeScroll:{name:'地鳴りの巻物',value:48,kind:'scroll',effect:'quake',desc:'隣接する敵全員に8ダメージ。'},
  powerScroll:{name:'力増幅の巻物',value:42,kind:'scroll',effect:'power',desc:'10ターン、攻撃力が2上がる。'},
- shieldScroll:{name:'守りの巻物',value:42,kind:'scroll',effect:'guard',desc:'次の5回の被ダメージを2減らす。'},
+ shieldScroll:{name:'守りの巻物',value:42,kind:'scroll',effect:'guard',desc:'敵の攻撃を5回受けるまで守りが2上がる。'},
  monsterScroll:{name:'招きの巻物',value:8,kind:'scroll',effect:'summon',desc:'敵を追加で呼び寄せる危険な巻物。'},
 
  knockStaff:{name:'吹き飛ばしの杖',value:45,kind:'staff',staffEffect:'knock',charges:3,desc:'正面の敵を吹き飛ばし、3ダメージ。'},
@@ -377,7 +378,7 @@ Object.assign(itemDefs,{
  foodJar:{name:'保存食の壺',value:60,kind:'jar',jarEffect:'food',desc:'満腹度を50回復する。'},
  blastJar:{name:'火炎の壺',value:75,kind:'jar',jarEffect:'blastLocal',desc:'隣接する敵全員に10ダメージ。'},
  escapeJar:{name:'脱出の壺',value:95,kind:'jar',jarEffect:'escape',desc:'未精算・追跡中を除き、戦利品を持って帰還する。'},
- guardJar:{name:'守りの壺',value:60,kind:'jar',jarEffect:'guard',desc:'次の5回の被ダメージを2減らす。'},
+ guardJar:{name:'守りの壺',value:60,kind:'jar',jarEffect:'guard',desc:'敵の攻撃を5回受けるまで守りが2上がる。'},
  riskJar:{name:'魔物の壺',value:5,kind:'jar',jarEffect:'summon',desc:'敵を追加で呼び寄せる危険な壺。'},
 
  rice:{name:'小さなおにぎり',value:12,kind:'food',foodGain:18,desc:'満腹度を18回復する。'},
@@ -510,6 +511,7 @@ function route(start,end,known=false,through=false){
  }return []
 }
 function reveal(){
+ if(s.visited)s.visited[s.p]=1;
  s.lit=grid();const r=s.rooms[room(s.p)-1];
  const light=p=>s.lit[p]=s.seen[p]=1;
  if(r)for(let j=r.y-1;j<=r.y+r.h;j++)for(let i=r.x-1;i<=r.x+r.w;i++)light(pos(i,j));
@@ -874,7 +876,7 @@ function detonate(p,r,source){
    const t=trap(v);if(t&&['mine','blast'].includes(t.k)){s.traps.splice(s.traps.indexOf(t),1);chain.push(v)}
   }
   for(const e of [...s.mobs])if(e!==source&&dist(q,e.p)<=r)hit(e,7*r,'magic');
-  if(dist(s.p,q)<=r)hurt(4*r,'爆風')
+  if(dist(s.p,q)<=r)hurt(4*r,'爆風',source)
  }
 }
 function newTrap(t,a){
@@ -1241,7 +1243,7 @@ function onPlate(e,t){
 }
 function fieldTick(previous,swapped){
  boundary();
- if(s.local===EX.warning)say('風が強い。あと'+(EX.limit-EX.warning)+'手で退去。手荷物を失う！','red');
+ if([EX.warning,EX.limit-50,EX.limit-10].includes(s.local))say('風が強い。あと'+(EX.limit-s.local)+'手で退去。手荷物を失う！','red');
  if(s.local>=EX.limit){finish('abandon','嵐に呑まれた');return}
  if(!terrain(s.p)&&(!s.float||s.float===1)){
   const bank=dirs.map(d=>s.p+d).find(q=>step(s.p,q-s.p)&&terrain(q)&&!enemy(q)&&!allyAt(q)&&!trap(q));
@@ -1396,7 +1398,7 @@ function floor(){
  const f=s.floor,span=s.end,chapter=span===99?33:span===30?10:span===9?3:5;
  s.biome=Math.min(4,Math.floor((f-1)*5/span));s.scale=span===15?Math.round(1+(f-1)*1.15):span===9?Math.ceil(f*1.4):Math.round(1+(f-1)*(span===30?.83:.4));
  s.boss=f%chapter===0?['bell','moon','king'][f/chapter-1]:'';
- Object.assign(s,{tiles:grid(),zones:grid(),seen:grid(),rooms:[],loot:[],mobs:[],features:[],traps:[],eye:false,secret:null,decoy:null,stock:[],local:0,locked:false,pending:'',face:W,ambush:0});
+ Object.assign(s,{tiles:grid(),zones:grid(),seen:grid(),visited:{},recentHit:null,rooms:[],loot:[],mobs:[],features:[],traps:[],eye:false,secret:null,decoy:null,stock:[],local:0,locked:false,pending:'',face:W,ambush:0});
  makeRooms();s.salt=roll(65535);
  let home=s.rooms[0],last=s.rooms.at(-1),others=s.rooms.length===1?[home]:s.rooms.slice(1,-1);
  const supply=abyssRun()&&f%ABYSS.foodEvery===0;
@@ -1480,7 +1482,12 @@ const eq=k=>s.bag.find(o=>o.uid===s[k]),worn=o=>['weapon','shield','bracelet'].s
  pot=()=>(abyssRun()?ABYSS.lampCost:3)-gift('ash');
 function heal(n){const a=s.hp;s.hp=Math.min(s.max,s.hp+n);if(s.hp>a)fx(s.p,'heal','+'+(s.hp-a))}
 function weaken(){s.str=Math.max(1,(s.str??8)-1);say('力が '+s.str+' に下がった。薬草で回復。','red')}
-function feed(n){s.food=clamp(s.food+n,0,s.foodMax??100)}
+function feed(n){
+ const before=s.food;s.food=clamp(before+n,0,s.foodMax??100);
+ if(n<0)for(const level of [0,10,20])if(before>level&&s.food<=level){
+  say(s.food?'満腹度 '+s.food+'％。'+(level===10?'早めに食べよう。':'食料を確認しよう。'):'空腹！ 毎手HPが1減る。','red');break
+ }
+}
 function finish(outcome,cause){
  if(s.over)return;
  if(outcome==='return'&&(s.wanted||s.bill?.length)){say('未精算・追跡中は帰還できない。','red');return}
@@ -1491,7 +1498,11 @@ function finish(outcome,cause){
  settle(outcome,safe);
  book.records.unshift({mode:s.mode,f:s.floor,k:s.kills,t:s.turn,lv:s.lv,seed:s.seed,cause,outcome});book.records.length=Math.min(24,book.records.length)
 }
-function hurt(n,who){
+function hurt(n,who,attacker){
+ if(attacker&&n>0&&attacker.p!==s.p){
+  if(book.turnOnHit!==false){s.face=dir(s.p,attacker.p);s.locked=false}
+  s.recentHit={turn:s.turn,loss:n}
+ }
  s.hp=Math.max(0,s.hp-n);fx(s.p,'hurt','−'+n);say(who+'から '+n+' ダメージ。','red');
  if(!s.hp){let o=s.bag.find(o=>o.id==='emberSeed');if(o){take(o);heal(Math.ceil(s.max/2));say('灯種が砕け、命をつないだ！','gold')}else finish('death',who)}
 }
@@ -1532,7 +1543,19 @@ function strike(e){
  fx(e.p,'slash','',s.p,eq('weapon')?.id);hit(e,n);
  for(const q of targets){fx(q.p,'gust','',s.p);hit(q,Math.ceil(n/2))}
 }
+function speaker(){
+ const p=s.p+s.face;
+ if(!step(s.p,s.face)||enemy(p))return;
+ if(allyAt(p))return 'ally';
+ const f=feature(p);
+ if(f?.k==='shop'&&!s.wanted&&s.shopZone)return 'shop';
+ if(f?.k==='wanderer'&&!s.friend)return 'wanderer'
+}
 function attack(){
+ const npc=speaker();
+ if(npc==='ally'&&typeof talkToAlly==='function')return talkToAlly();
+ if(npc==='shop'&&typeof basket==='function')return basket();
+ if(npc==='wanderer'&&typeof wanderer==='function')return wanderer();
  let e=enemy(trace(s.p,s.face,hasSeal('spear')?2:1).at(-1));
 
  if(e){s.face=dir(s.p,e.p);strike(e)}
@@ -1606,7 +1629,7 @@ function move(d,leaveOnce=false,force=false){
  tick()
 }
 function walkStep(d,leaveOnce,force){
-  const p=s.p,swapped=allyAt(p+d);s.p+=d;
+  const p=s.p,swapped=allyAt(p+d);(s.visited??={})[p]=1;s.p+=d;
   if(s.shopZone&&!s.wanted&&room(p)!==s.shopZone&&room(s.p)===s.shopZone)say('店主「いらっしゃい！　店を出るときにお会計だよ」','gold');
   s.stride=1-(s.stride||0);fx(s.p,'walk','',p);
   if(swapped)allyWalk(p);
@@ -1660,7 +1683,7 @@ function harmBy(e,base,ranged=false,magic=false){
  if(s.braced&&!magic){s.braced=false;damage=Math.ceil(damage*.6);fx(s.p,'block','',e.p);say('身構えて衝撃を抑えた。','gold')}
  const ring=eq('bracelet');
  if(ring&&!ring.pin&&ring.durability!==0){ring.durability=(ring.durability??EX.ring)-1;if(!ring.durability)say('腕輪が破損した。街で修復できる。','red')}
- if(s.guard)s.guard--;hurt(damage,name(e));if(s.over)return;
+ if(s.guard)s.guard--;hurt(damage,name(e),e);if(s.over)return;
  if(!e.seal&&e.k==='hungry')feed(-7);
  if(!e.seal&&e.k==='spitter')feed(-3);
  if(!e.seal&&e.k==='leech'&&!e.cd){e.hp=Math.min(e.max,e.hp+Math.min(damage,Math.ceil(e.max/3)));e.cd=3}
@@ -1807,7 +1830,7 @@ function act(e){
 function tick(skip=false,previous,swapped=false){
  if(s.over||s.pending)return;
  s.locked=false;s.turn++;s.local++;if(s.drill==='walk'){reveal();return}fieldTick(previous,swapped);if(s.over)return;let cost=(eq('shield')?.id==='heavyShield'?2:1)*(band('curse')?2:1);
- if(s.turn%(band('hunger')?20:10)===0){feed(-cost);if(s.food===15||s.food===5)say('お腹が空いてきた…','red')}
+ if(s.turn%(band('hunger')?20:10)===0)feed(-cost);
  if(!s.food)hurt(1,'空腹');
  else if(s.turn%3===0)heal(1+bonus('heal')+gift('leaf')+band('regen'));
  if(s.over)return;
@@ -1835,9 +1858,9 @@ Object.assign(itemDefs,{
 for(let [id,desc] of Object.entries({
  blastJar:'隣接する敵全員に10＋レベルの1/3（切り捨て）のダメージ。',bindingBall:'命中で1ダメージと3手の移動封じ。隣接攻撃や特技は使える。',sealStaff:'正面の敵の特技を6手封じ、予告を取り消す。通常攻撃は受ける。',confusionHerb:'敵を3手混乱させ、でたらめに歩かせる。',pushStaff:'正面の敵を2マス押す。途中の罠を起動する。',potion:'最大HPの25％を回復する。回復量は15〜30。',seed:'満腹度が25回復する。',spear:'攻撃力+3。正面2マス先にも攻撃が届く。',windBlade:'攻撃力+6。狙った敵の両脇も薙ぎ払う。',katana:'攻撃力+4。ときどき会心の一撃が出る。',crystalBlade:'攻撃力+5。無傷の敵への初撃がさらに+3。',
  mirrorShield:'守り+2。羽と酸を相手にはね返す。',dragonShield:'守り+3。予告攻撃のダメージをさらに4減らす。',windShield:'守り+5。風を封じた希少な盾。',scoutBracelet:'敵の位置が地図に映る。隠れている敵は除く。',
- sleepHerb:'見えている最も近い敵を4ターン眠らせる。',weakHerb:'正面の隣の敵に2ダメージを与え、攻撃力を2下げる。',shieldScroll:'次の5回の被ダメージを2減らす。',powerScroll:'次の10手、攻撃力が2上がる。',poisonStaff:'正面の敵を毒にし、5手にわたり2ずつダメージ。',slowStaff:'正面の敵の行動が6手の間、一手おきになる。',shareStaff:'正面の敵が次の3回、自分が与えたダメージも受ける。',lightningStaff:'正面の敵に14＋レベルの半分（切り捨て）のダメージ。',knockStaff:'正面の敵を最大5マス吹き飛ばし、3ダメージ。途中の罠を起動する。',flashOrb:'命中時に1ダメージを与え、3ターン眠らせる。',fireFlask:'命中時に5ダメージ。さらに3手、2ずつダメージ。',relic:'商店で売れる古代の秘宝。'
+ sleepHerb:'見えている最も近い敵を4ターン眠らせる。',weakHerb:'正面の隣の敵に2ダメージを与え、攻撃力を2下げる。',powerScroll:'次の10手、攻撃力が2上がる。',poisonStaff:'正面の敵を毒にし、5手にわたり2ずつダメージ。',slowStaff:'正面の敵の行動が6手の間、一手おきになる。',shareStaff:'正面の敵が次の3回、自分が与えたダメージも受ける。',lightningStaff:'正面の敵に14＋レベルの半分（切り捨て）のダメージ。',knockStaff:'正面の敵を最大5マス吹き飛ばし、3ダメージ。途中の罠を起動する。',flashOrb:'命中時に1ダメージを与え、3ターン眠らせる。',fireFlask:'命中時に5ダメージ。さらに3手、2ずつダメージ。',relic:'商店で売れる古代の秘宝。'
 }))itemDefs[id].desc=desc;
-for(const d of Object.values(itemDefs))d.desc=d.desc?.replace(/受けるダメージを(\d+)減らす/,'守り＋$1').replace('次の5回の被ダメージを2減らす','次の5回、守り＋2');
+for(const d of Object.values(itemDefs))d.desc=d.desc?.replace(/受けるダメージを(\d+)減らす/,'守り＋$1');
 const categories={material:'素材',weapon:'武器',shield:'盾',bracelet:'腕輪',staff:'杖',grass:'草',scroll:'巻物',jar:'壺',food:'食料',throw:'投げ物',heal:'薬',escape:'帰還',treasure:'遺物',money:'金貨'};
 const group=k=>Object.keys(itemDefs).filter(id=>itemDefs[id].kind===k&&(id!=='fusionJar'||s?.qualityRules)),kind=o=>itemDefs[o.id].kind,stack=o=>kind(o)==='throw',
  unknown=o=>!s.over&&s.aliases[o.id]&&!s.known.includes(o.id),baseName=o=>unknown(o)?(s.notes?.[o.id]?.name||s.aliases[o.id]):itemDefs[o.id].name,
@@ -3088,8 +3111,8 @@ function dressedTraveler(x,y,index,swing,phase){
  return id
 }
 
-function traveler(x,y,step,swing,t,walkPhase=.5,attackPhase=.5){
- let face=s.face,fromRight=[1,1-W,1+W].includes(face),profile=Math.abs(face)===1;
+function traveler(x,y,step,swing,t,walkPhase=.5,attackPhase=.5,face=s.face){
+ let fromRight=[1,1-W,1+W].includes(face),profile=Math.abs(face)===1;
  let angle=profile?'side':face===W?'down':face===-W?'up':face<0?'back':'diag';
  const passing=walkPhase<.22||walkPhase>.78;
  let pose='hero'+angle+(swing?(attackPhase<.19?'w':attackPhase>.83?'a':'s'):step?(passing?'p':'')+String((s.stride??(s.turn&1))^(walkPhase<.22?1:0)):t%3600>3480?'b':t%960>510?'a':'');
@@ -3636,6 +3659,10 @@ function draw(t){
    }
   }
  }
+ if(book.squareGrid){
+  for(let x=A(s.p)%T-16;x<w;x+=T)box(g,x,0,1,h,'#cee9ff3d');
+  for(let y=B(s.p)%T-16;y<h;y+=T)box(g,0,y,w,1,'#cee9ff3d')
+ }
  for(const o of s.stock)if(o.p&&s.seen[o.p]){stamp(g,itemIcon(o),A(o.p),B(o.p),23);textSprite(o.reserved?'✓':'G',A(o.p)+9,B(o.p)+8,'#ffdc69')}
 
  for(let f of s.features)if(s.seen[f.p]){g.globalAlpha=s.lit[f.p]?1:.53;scenery(g,f,A(f.p),B(f.p),phase);g.globalAlpha=1}
@@ -3674,7 +3701,7 @@ function draw(t){
  const ally=s.friend&&s.lit[s.companionPos]?{p:s.companionPos}:null;
  let actors=s.mobs.filter(seenMob).concat(s,ally?[ally]:[]).sort((a,b)=>Y(a.p)-Y(b.p));
  if(s.decoy){g.globalAlpha=.54;stamp(g,ribbon?'ribbon64':'herodown',A(s.decoy.p),B(s.decoy.p)-(ribbon?7:4));g.globalAlpha=1;glow(g,A(s.decoy.p),B(s.decoy.p),22,'#89efff66')}
- if(aiming||s.locked||s.turn>0){
+ if(aiming||s.locked||s.turn>0&&book.faceMark!==false){
   let dx=s.face-(diag(s.face)||Math.abs(s.face)===W?Math.sign(s.face)*W:0),dy=Math.round(s.face/W);
   g.save();g.translate(centerX+dx*17,centerY+dy*17);g.rotate(Math.atan2(dy,dx));
   for(let i=0;i<=5;i++)box(g,5-i,-i,1,1+2*i,ink);
@@ -3740,7 +3767,8 @@ function draw(t){
   if(hero&&s.beast){id='leech';stamp(g,id,x,y-4,36)}
   else if(hero){
    const foot=walk&&flying.find(v=>v.type==='walk'&&v.p===s.p);
-   id=traveler(x,y+(walk?0:bob),walk,!!l,phase,foot?progress(foot,t):.5,l?progress(l,t):.5)
+   const facing=l?dir(l.from,l.p):foot?dir(foot.from,foot.p):s.face;
+   id=traveler(x,y+(walk?0:bob),walk,!!l,phase,foot?progress(foot,t):.5,l?progress(l,t):.5,facing||s.face)
   }
   else if(e.owner){id='shopkeeper';stamp(g,id,x,y-5+bob,36);textSprite('怒',x,y-23,'#ff8265')}
   else stamp(g,id,x,y-5+bob-(e.boss?5:0),size,flip);
@@ -3768,6 +3796,10 @@ function mapOn(c,scale=3){
  c.canvas.width=c.canvas.height=span*scale;
  let dot=(p,col,r=0)=>box(c,(X(p)-x0)*scale-r,(Y(p)-y0)*scale-r,scale+2*r,scale+2*r,col);
  for(let p=0;p<N;p++)if(s.seen[p]&&on(p))dot(p,s.lit[p]?'#4593a0':'#465572');
+ if(book.trail!==false)for(const key of Object.keys(s.visited||{})){
+  const p=Number(key),size=mini?1:4;
+  if(on(p)&&s.seen[p])box(c,(X(p)-x0+.5)*scale-size/2,(Y(p)-y0+.5)*scale-size/2,size,size,'#a2ded7')
+ }
  for(let t of s.traps)if(t.shown)dot(t.p,'#dc7dfe');
  for(const p of s.water||[])if(s.seen[p])dot(p,'#67c9ff');
  for(const p of s.air||[])if(s.seen[p])dot(p,'#111022');
@@ -3847,6 +3879,8 @@ function decode(raw){
   const ok=p=>Number.isInteger(p)&&r.tiles[p]===1;
   if(r.bill!=null&&(!Array.isArray(r.bill)||new Set(r.bill.map(b=>b.uid)).size!==r.bill.length||r.bill.some(b=>!validAmount(b.uid)||b.uid>r.uid||!validAmount(b.fee)||!ok(b.p)||!Object.hasOwn(itemDefs,b.id)||typeof b.original!=='string'||r.stock.some(i=>i.uid===b.uid))))return;
   if(r.strMax!=null&&(!Number.isInteger(r.strMax)||r.strMax<8||r.strMax>20||!Number.isInteger(r.str)||r.str<1||r.str>r.strMax)||r.foodMax!=null&&(!Number.isInteger(r.foodMax)||r.foodMax<100||r.foodMax>200)||r.food<0||r.food>(r.foodMax??100))return;
+  if(r.visited&&(!Object.isExtensible(r.visited)||Array.isArray(r.visited)||Object.keys(r.visited).some(k=>!ok(+k))))delete r.visited;
+  if(r.recentHit&&(!Number.isInteger(r.recentHit.loss)||r.recentHit.loss<=0))delete r.recentHit;
   r.strMax??=8;r.str??=8;r.foodMax??=100;
   if(r.stride!=null&&![0,1].includes(r.stride)||r.vesselRules!=null&&r.vesselRules!==2||!modes[r.mode]||!b||!['tiles','zones','seen'].every(k=>Array.isArray(r[k])&&r[k].length===N)
    ||!['rooms','bag','stock','log','mobs','features','loot','traps','gifts','known'].every(k=>Array.isArray(r[k]))
@@ -3952,13 +3986,23 @@ function hud(){
  btn('life',icon('heart')+s.hp+'<small> / '+s.max+'</small>');
  btn('sat',icon('food')+s.food+'<small>'+((s.foodMax||100)>100?'/'+s.foodMax:'%')+'</small>');
  for(let [id,n] of [['exp',s.xp/need()],['hp',s.hp/s.max],['food',s.food/(s.foodMax??100)]])$(id).style.width=Math.min(100,100*n)+'%';
- btn('stats',[s.turn+' 手',s.wanted?'追跡中':s.bill?.length?'未払 '+s.bill.reduce((n,b)=>n+b.fee,0)+' G':'',s.locked?'狙い　'+keys[dirs.indexOf(s.face)]:'',s.power?'力 '+s.power:'',s.guard?'守 '+s.guard:'',s.quick?'速 '+s.quick:'',resonance()?'共鳴':'',s.eye?'見通し':'',s.leave?'拾わない':'',s.diagonal?'斜め':'',s.drowsy?'眠り':'',s.dizzy?'混乱'+s.dizzy:'',s.float?'浮遊'+s.float:'',s.beast?'獣化'+s.beast:'',s.weak?'衰弱':'',s.decoy?'残像 '+s.decoy.turns:'',muteSave?'保存不可':''].filter(Boolean).map(t=>'<span>'+t+'</span>').join(''));
- btn('log',s.log.slice(-2).map(([msg,tone])=>'<div class="'+tone+'">'+msg+'</div>').join(''));
+ const risk=book.hitAlert!==false&&!s.over&&s.recentHit?.turn===s.turn&&s.hp>0&&s.hp<=s.recentHit.loss;
+ btn('stats',[s.turn+' 手',risk?'危険　次も'+Number(s.recentHit.loss)+'で倒れる':'',s.friend&&s.friend.hp<=EX.companionHP/4?'リカ HP '+s.friend.hp:'',s.wanted?'追跡中':s.bill?.length?'未払 '+s.bill.reduce((n,b)=>n+b.fee,0)+' G':'',s.locked?'狙い　'+keys[dirs.indexOf(s.face)]:'',s.power?'力 '+s.power:'',s.guard?'守 '+s.guard:'',s.quick?'速 '+s.quick:'',resonance()?'共鳴':'',s.eye?'見通し':'',s.leave?'拾わない':'',s.diagonal?'斜め':'',s.drowsy?'眠り':'',s.dizzy?'混乱'+s.dizzy:'',s.float?'浮遊'+s.float:'',s.beast?'獣化'+s.beast:'',s.weak?'衰弱':'',s.decoy?'残像 '+s.decoy.turns:'',muteSave?'保存不可':''].filter(Boolean).map(t=>'<span'+(/^(危険|リカ HP)/.test(t)?' class="dangerHit"':'')+'>'+t+'</span>').join(''));
+ // Keep individual events in history. Collapse repeated notices on this turn only.
+ const lines=[];
+ for(let i=s.log.length-1;i>=0&&lines.length<2;){
+  const [msg,tone,turn]=s.log[i--];let count=1;
+  while(i>=0&&s.log[i][0]===msg&&s.log[i][1]===tone&&s.log[i][2]===turn){i--;count++}
+  lines.unshift('<div class="'+tone+'">'+(count>1?'×'+count+'　':'')+msg+'</div>')
+ }
+ btn('log',lines.join(''));
  const sale=marketItem(s.p),floorItem=item(s.p);
  const caption=s.over?'':sale?'商品　'+label(sale)+'　'+quote(sale)+' G'+(sale.reserved?'　予約中':''):floorItem?'足元　'+label(floorItem):'';
  if($('underfoot').textContent!==caption)$('underfoot').textContent=caption;
  btn('ground',icon(feature(s.p)?.k==='exit'?'exit':'boot')+groundText());$('ground').classList.toggle('on',groundText()!=='足元'&&groundText()!=='帰還');
  for(let b of $('pad').children)b.classList.toggle('aimdir',(s.locked||aiming)&&+b.dataset.d===s.face);
+ const talk=speaker();
+ btn('atk',icon(talk?(talk==='shop'?'money':'herodown'):'weapon')+(talk?'話す':'攻撃'));
  btn('face',icon('eye')+(aiming?'取消':'向き'));$('face').classList.toggle('on',aiming);
  $('mini').hidden=!book.mini;if(book.mini)mapOn(ctx($('mini')));
  btn('hint',s.visit&&!s.over?'裏商人が出張中 ・ メニューから受取':s.editing?'配置中 ・ 床をタップ ／ 右上で戦闘開始':s.drill==='free'?'自由練習 ・ 右上で編集':s.drill==='trap'?'「罠選択」で別の罠を試す':practice&&!s.mobs.length?'練習クリア　「次へ」で場面を変更':aiming?'方向を選ぶと、その場で向きを変えます':auto?'あと '+planned.length+' 歩　タップで停止':s.mobs.some(e=>e.spell.includes(s.p))?'予告範囲内　赤い床から離れよう':s.mobs.some(imminent)?'射線内　次の一手で狙われる':'')
@@ -4269,10 +4313,25 @@ function basket(focus){
  pair(action('まとめ売り',()=>sellMany([]),'',s.wanted),(feature(s.p)?.k==='shop'||dirs.some(d=>keeperAt(s.p+d)))?action('合成炉',()=>smith(back),'',!s.smelts||s.wanted):'')+
  s.stock.map(o=>choice(itemIcon(o),(o===focus?'足元　':'')+label(o),info(o),()=>run(()=>{if(borrow(o))tick()}),quote(o)+' G ・ 手に取る',s.wanted||s.bag.length>=CAP)).join(''))
 }
+const canSellHere=o=>!unpaid(o)&&!o.pin&&!o.supply&&!worn(o)&&!o.contents?.length;
+const sellingPrice=o=>Math.ceil(price(o)*.6);
+function inventoryTag(o){
+ const tag=ready()===o?'登録':'';
+ if(!s.shopZone||room(s.p)!==s.shopZone||s.wanted||!canSellHere(o))return tag;
+ return (tag?tag+'<br>':'')+'売 '+sellingPrice(o)+' G'
+}
 function sellMany(ids){
- const eligible=o=>!unpaid(o)&&!o.pin&&!o.supply&&!worn(o)&&!o.contents?.length;
- const list=s.bag.filter(o=>ids.includes(o.uid)&&eligible(o)),g=list.reduce((n,o)=>n+Math.ceil(price(o)*.6),0);
+ const eligible=canSellHere;
+ const list=s.bag.filter(o=>ids.includes(o.uid)&&eligible(o)),g=list.reduce((n,o)=>n+sellingPrice(o),0);
  show('まとめ売り',()=>action(list.length+'点を '+g+' G で売る',()=>run(()=>{if(list.every(o=>s.bag.includes(o)&&eligible(o))){list.forEach(o=>take(o,true));s.gold+=g;say(list.length+'点を売った。＋'+g+' G','gold')}}),'yes',!list.length||s.wanted)+s.bag.map(o=>rowItem(o,()=>sellMany(ids.includes(o.uid)?ids.filter(v=>v!==o.uid):ids.concat(o.uid)),ids.includes(o.uid)?'✓':o.contents?.length?'中身 '+cargoValue(o)+'G／売却不可':Math.ceil(price(o)*.6)+' G',!eligible(o))).join(''),()=>basket())
+}
+function talkToAlly(){
+ const f=s.friend;
+ if(!f)return;
+ show('灯守リカ　Lv '+f.lv,()=>para('HP '+f.hp+' / '+EX.companionHP+'　'+(f.follow?'追従のみ':'攻撃参加'))+
+ para('「'+(f.hp<=EX.companionHP/4?'傷が深いの。薬を投げてもらえる？':f.follow?'後ろをついていくね。':'隣の魔物は任せて！')+'」')+
+ action(f.follow?'攻撃に参加してもらう':'追従だけにする',()=>{f.follow=!f.follow;if(save()){close();hud()}},'yes')+
+ action('戻る',close))
 }
 function wanderer(){
  const food=s.bag.find(i=>kind(i)==='food'&&!i.pin);
@@ -4325,8 +4384,10 @@ function forgeDetail(o){
 function menu(){
  if(practice)return drillMenu();
  if(s.over)return town();
- show('メニュー',()=>'<div class="split">'+action('道具',()=>inventory(0,0,menu))+action('足元',groundDialog)+action('地図',mapDialog)+action('その他',moreMenu)+'</div>'+
- pair(action('灯術　'+s.energy+' / 6',()=>skills(menu)),action('印一覧　全'+Object.keys(seals).length+'種',()=>sealGuide(null,menu)))+(s.visit?action('裏商人から受け取る',fieldDelivery,'yes'):''))
+ show('メニュー',()=>'<div class="sealTitle">所持 '+s.gold+' G　力 '+(s.str??8)+' / '+(s.strMax??8)+'<em>この階 '+s.local+' 手</em></div>'+
+ (s.friend?para('リカ　Lv '+s.friend.lv+'　HP '+s.friend.hp+' / '+EX.companionHP+(s.friend.follow?'　追従':'　攻撃参加')):'')+'<div class="split">'+action('道具',()=>inventory(0,0,menu))+action('足元',groundDialog)+action('地図',mapDialog)+action('その他',moreMenu)+'</div>'+
+ pair(action('灯術　'+s.energy+' / 6',()=>skills(menu)),action('印一覧　全'+Object.keys(seals).length+'種',()=>sealGuide(null,menu)))+
+ pair(action('履歴',()=>historyDialog(menu)),action('設定',()=>settings(menu)))+(s.visit?action('裏商人から受け取る',fieldDelivery,'yes'):''))
 }
 function moreMenu(){
  show('その他',()=>summary()+sub(modes[s.mode][0]+(s.layout?' ・ '+s.layout:''))+
@@ -4607,20 +4668,24 @@ function records(back=menu){
  show('戦績',()=>Object.entries(modes).filter(([k])=>k!=='snares'||book.base?.trial||book.wins.trail).map(([k,[n]])=>'<div class="row"><span>'+n+'</span>最深 '+(book.best[k]||0)+'階　踏破 '+(book.wins[k]||0)+'回</div>').join('')+
  sub('最近の冒険')+(book.records.map(r=>'<div class="row"><span>'+modes[r.mode][0]+'　B'+r.f+'F<small>'+r.t+'手　討伐 '+r.k+'体　Lv '+r.lv+'</small></span><small>'+r.cause+'</small></div>').join('')||para('旅を終えるとここに記録が残る。')),back,!!s.over)
 }
-function settings(){
- show('設定',()=>['効果音','音楽','ミニマップ','左利き配置','動きの演出'].map((n,i)=>{
-  let k=['sound','music','mini','left','motion'][i];return choice(null,n,'',()=>{book[k]=!book[k];if(k==='motion'){flying=[];shake=0;dirty=true;draw(performance.now())}unlock();if(k==='sound'&&book.sound)note(660);save();hud();settings()},book[k]?'オン':'オフ')
- }).join('')+sub('長押しの速さ')+pair(...[215,145,98].map((n,i)=>action(['ゆっくり','標準','速い'][i],()=>{book.speed=n;save();settings()},book.speed===n?'yes':'')))+para('歩行は0.5秒長押しで連続移動。設定はこの端末に保存。'),moreMenu)
+function settings(back=moreMenu){
+ const options=[['turnOnHit','被弾時に敵を向く',true],['hitAlert','同じダメージで倒れる時に警告',true],['trail','地図に足跡を表示',true],['squareGrid','マス目を表示',false],['faceMark','向きの矢印を常に表示',true]];
+ show('設定',()=>options.map(([key,title,initial])=>{
+  const active=book[key]??initial;
+  return choice(null,title,'',()=>{book[key]=!active;dirty=true;if(save()){hud();draw(performance.now());settings(back)}},active?'オン':'オフ')
+ }).join('')+['効果音','音楽','ミニマップ','左利き配置','動きの演出'].map((n,i)=>{
+  let k=['sound','music','mini','left','motion'][i];return choice(null,n,'',()=>{book[k]=!book[k];if(k==='motion'){flying=[];shake=0;dirty=true;draw(performance.now())}unlock();if(k==='sound'&&book.sound)note(660);save();hud();settings(back)},book[k]?'オン':'オフ')
+ }).join('')+sub('長押しの速さ')+pair(...[215,145,98].map((n,i)=>action(['ゆっくり','標準','速い'][i],()=>{book.speed=n;save();settings(back)},book.speed===n?'yes':'')))+para('歩行は0.5秒長押しで連続移動。設定はこの端末に保存。'),back)
 }
-function historyDialog(){
- show('履歴',()=>s.log.slice().reverse().map(([msg,tone,turn])=>'<div class="row '+tone+'"><small>'+turn+'手</small><span>'+msg+'</span></div>').join(''),moreMenu)
+function historyDialog(back=moreMenu){
+ show('履歴',()=>s.log.slice().reverse().map(([msg,tone,turn])=>'<div class="row '+tone+'"><small>'+turn+'手</small><span>'+msg+'</span></div>').join(''),back)
 }
 function help(){
  show('遊び方',()=>sub('灯を探す旅')+para('各階の階段に乗り「階段」を押す。守り手のいる階では倒してから先へ。最後の祭壇で灯を取り戻せば踏破。')+
  sub('一歩ずつ進む')+para('8方向で移動。隣の道具を直接タップで一度だけ拾わずに乗る。「攻撃」は正面。敵にぶつかっても攻撃。通常攻撃は外れることがある。仲間には薬草や回復薬を投げて回復。壁への移動、地図、メニュー、向きの変更では時間が進まない。「足踏み」は身構えて待つ。その手の最初の通常攻撃・射撃を4割軽減（端数切り上げ）。赤い予告技は防げない。')+
- sub('狙いをつける')+para('「向き」を押してから方向キーか画面上の敵をタップ。次の攻撃は指定した方向だけを狙う。「道具」→「技・登録」から正面の敵にすぐ投げ物や杖を使える。最初は投げ石。持ち物から登録する品を変えられる。斜めの壁の角は越せない。敵がいない時に攻撃すると正面の罠を探し、もう一度で壊す。')+
+ sub('狙いをつける')+para('「向き」を押してから方向キーか画面上の敵をタップ。次の攻撃は正面を狙う。被弾時の振り向きは設定で切り替えられる。店主・旅人・リカを正面にすると攻撃が「話す」に変わる。「道具」→「技・登録」から正面の敵にすぐ投げ物や杖を使える。最初は投げ石。持ち物から登録する品を変えられる。斜めの壁の角は越せない。敵がいない時に攻撃すると正面の罠を探し、もう一度で壊す。')+
  sub('合成と売買')+para('「合」の敵には未装備の武器・盾・杖を投げる。最初の品に同系統を重ね、倒して回収。最大3点。売り物は手に取って店内で使用可能。店の部屋で中央の店主をタップすると売買できる。未払いがあれば退店時に会計する。使用済みも支払う。盗みや未払いの転移で追われる。追跡中は階段で脱出しよう。')+
- sub('長押しと地図')+para('上部には直近の2件を表示。履歴はメニューの「その他」から開きます。長押しで直進。見えている床をタップすると探索済みの経路を自動で歩く。もう一度触れると停止。地図では行き先を選び、経路と歩数を確認して「歩く」。敵を新しく発見すると止まる。')+
+ sub('長押しと地図')+para('上部には直近の2件を表示。履歴はメニューから直接開けます。長押しで直進。見えている床をタップすると探索済みの経路を自動で歩く。もう一度触れると停止。地図では行き先を選び、経路と歩数を確認して「歩く」。敵を新しく発見すると止まる。')+
  sub('敵の動きを読む')+para('全体地図の下に見える敵の状態を表示。敵は視界から外れると最後に見た場所を捜す。橙の点線は敵の射線。仲間が遮ると横に動く。残像が見えた敵だけが惑わされる。')+
  sub('練習場')+action('黒髪の歩行を確認',()=>location.assign('?practice=walk'))+pair(action('罠を試す',()=>location.assign('?practice=traps')),action('自由配置',()=>location.assign('?practice=free')))+sub('罠を使う')+para('見つけた罠には方向キーで壊すか踏むかを選べる。杖で敵を押すと途中の罠を起動。針床はダメージ、腹減りは鈍足、落とし穴は足止め、鳴子は仲間を呼び、転移は敵を飛ばす。')+
  sub('灯術と回復')+para('メニューの「灯術」で灯環の波か残像を発動。敵を倒すと灯が1個たまる。満腹度が残っていれば、3手ごとにHPが回復する。満腹時の食事で上限も伸びる。満腹度は通常10手で1減り、0だと毎手ダメージ。草は満腹度も3回復する。赤い予告からは次の一手で離れよう。守り手は長い眠りや転移に強い。')+
@@ -4639,12 +4704,12 @@ function catalog(tab='mobs',cat='weapon'){
 function mapDialog(){
  let goal=null,parts=[],travel;
  const destName=p=>({exit:s.floor===s.end?'祭壇':'階段',home:'帰還口',spring:'泉',forge:'継ぎ火の炉',shop:'旅商人'})[feature(p)?.k]||(item(p)?label(item(p)):'指定した床');
- const places=s.features.filter(f=>s.seen[f.p]&&f.p!==s.p);
+ const places=s.features.filter(f=>s.seen[f.p]&&f.p!==s.p&&!(f.keeper&&s.wanted));
  show('全体地図　B'+s.floor+'F',()=>'<canvas id="fullmap" aria-label="探索済みの床を選んで経路を確認"></canvas>'+
  '<div id="journey"><span id="distance" role="status">行き先を地図から選択</span>'+
  action('歩く',()=>{if(goal!==null&&parts.length)walkTo(goal)},'yes',true)+'</div>'+
  (places.length?'<div class="places">'+places.map(f=>action(destName(f.p),()=>select(f.p))).join('')+'</div>':'')+
- '<div class="legend"><b style="color:#67ffff">◆ 自分</b><b class="red">● 敵</b><b class="gold">■ 道具</b><b>▤ 階段</b><b class="mint">■ 帰還口</b><b style="color:#dc7dfe">■ 罠</b><b style="color:#ffa74e">■ 商人・炉</b><b style="color:#5fcdff">■ 泉</b></div>'+
+ '<div class="legend"><b style="color:#67ffff">◆ 自分</b>'+(book.trail!==false?'<b class="mint">· 足跡</b>':'')+'<b class="red">● 敵</b><b class="gold">■ 道具</b><b>▤ 階段</b><b class="mint">■ 帰還口</b><b style="color:#dc7dfe">■ 罠</b><b style="color:#ffa74e">■ 商人・炉</b><b style="color:#5fcdff">■ 泉</b></div>'+
  nearest().map(e=>choice(e.k,name(e)+'　HP '+e.hp+'/'+e.max,intent(e)+'<br>'+forecast(e)+'<br>'+beasts[e.k][4],()=>faceDir(dir(s.p,e.p)),'向く')).join(''));
  const m=$('fullmap'),c=ctx(m),scale=12,{x0,y0,span}=mapOn(c,scale);
  travel=$('journey').querySelector('button');
@@ -4660,10 +4725,15 @@ function mapDialog(){
   else if(hazard())msg='敵が近い。手動で移動しよう';
   else if(!s.food)msg='空腹のため自動移動できない';
   else{
-   parts=route(s.p,p,true);
+   if(keeperAt(p)){
+    const goals=dirs.map(d=>p+d).filter(q=>near(p,q)&&s.seen[q]&&!marketItem(q)&&!item(q)&&!feature(q));
+    if(near(s.p,p))return void($('distance').textContent='店主の隣です。店主をタップして会話できます。');
+    const path=goals.map(q=>route(s.p,q,true)).filter(a=>a.length).sort((a,b)=>a.length-b.length)[0];
+    if(path){parts=path;goal=path.at(-1)}
+   }else parts=route(s.p,p,true);
    if(!parts.length)msg='安全な経路が見つからない';
    else{
-    msg=destName(p)+'まで '+parts.length+'歩';
+    msg=destName(p)+(keeperAt(p)?'の手前':'')+'まで '+parts.length+'歩';
     travel.disabled=false;
     c.beginPath();c.moveTo(x(s.p),y(s.p));for(let q of parts)c.lineTo(x(q),y(q));
     c.lineWidth=6;c.strokeStyle='#182735';c.stroke();c.lineWidth=3;c.strokeStyle='#aefbdb';c.stroke();
@@ -4729,7 +4799,7 @@ function inventory(tab=0,offset=0,parent=tab===0?bagParent:null){
    (!list.length?action('道具を登録',()=>fastUse()):''),()=>inventory(0,y))
  };
  show('道具　'+s.bag.length+' / '+CAP,()=>'<div class="tools">'+pair(action('複数選択',multi),action('整理',sort),action('技・登録',tools))+'</div><div class="plainList">'+
- (s.bag.map(o=>rowItem(o,()=>{bagOffset=$('content').scrollTop;containerJar(o)?jarMenu(o):detail(o)},ready()===o?'登録':'')).join('')||para('道具がありません。'))+'</div>',parent);
+ (s.bag.map(o=>rowItem(o,()=>{bagOffset=$('content').scrollTop;containerJar(o)?jarMenu(o):detail(o)},inventoryTag(o))).join('')||para('道具がありません。'))+'</div>',parent);
  $('content').scrollTop=offset
 }
 function gearHint(o){

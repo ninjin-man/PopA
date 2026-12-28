@@ -10,6 +10,29 @@ const raw=()=>JSON.stringify({run:s,book});
 const valid=()=>assert(decode(raw()),'invalid save');
 const reload=()=>{const a=decode(raw());assert(a);s=a.run;book=a.book;reveal()};
 reset();const p=s.p;
+for(const d of dirs){
+ reset();const a=spawn(p+d,'rat');s.face=-d;s.locked=true;
+ tick();assert.equal(s.face,d);assert(!s.locked);assert.equal(s.turn,1);
+ reload();assert.equal(s.face,d);s.mobs[0].sleep=4;attack();assert(s.mobs.length===0||s.mobs[0].hp<a.hp);
+ reset();const shooter=spawn(p+2*d,'archer');s.face=-d;tick();assert.equal(s.face,d);assert(s.hp<s.max);
+ reset();s.face=-d;const caster=spawn(p+2*d,'flare');caster.spell=[p];tick();assert.equal(s.face,d);assert(s.hp<s.max)
+}
+{
+ reset();spawn(p-1,'rat');spawn(p+W,'rat');tick();assert.equal(s.face,W);
+ reset();s.face=1;s.rnd=1;const shield=addNew('windShield');s.shield=shield.uid;
+ harmBy(spawn(p-W,'rat'),4);assert.equal(s.hp,s.max);assert.equal(s.face,1);
+ reset();s.face=1;s.shield=addNew('mirrorShield').uid;harmBy(spawn(p-W,'archer'),3,true);assert.equal(s.face,1);assert.equal(s.hp,s.max);
+ reset();s.face=-W;book.turnOnHit=false;const e=spawn(p+1,'rat');harmBy(e,5);assert.equal(s.face,-W);delete book.turnOnHit;
+ hurt(2,'毒草');detonate(p,1);assert.equal(s.face,-W);
+ detonate(e.p,1,e);assert.equal(s.face,1);
+ reset();s.face=W;const a=spawn(p-1,'rat');s.friend={lv:1,hp:32,follow:true};s.companionPos=p+2;move(1);assert.equal(s.face,1);
+ reset();s.food=21;feed(-4);assert(s.log.at(-1)[0].includes('17％'));feed(-8);assert(s.log.at(-1)[0].includes('9％'));feed(-10);assert(s.log.at(-1)[0].includes('空腹'));
+ reset();move(1);assert(s.visited[p]&&s.visited[p+1]);reload();assert(s.visited[p]);s.floor=2;floor();assert.equal(Object.keys(s.visited).length,1);
+ delete s.visited;reload();assert(!s.visited);const from=s.p;move(1);assert(s.visited[from]&&s.visited[s.p]);
+}
+console.log('8-way melee, counter, ranged, telegraph, last hit, reflection, dodge, trap, blast, food thresholds and trail OK');
+reset();
+
 s.loot=[{...make('rice'),p:p+1},{...make('berry'),p:p+2}];
 move(1,true);assert(item(s.p));move(1);assert(!item(s.p)&&s.bag.length===1);
 reset();s.face=1;s.friend={hp:6,lv:1,follow:true};s.companionPos=p+1;
