@@ -174,6 +174,9 @@ function tests(){
   s.face=dirs.find(d=>step(s.p,d));assert(s.face);reveal()
  }
  {
+  fresh();const herbFull=make('herb');assert(info(herbFull).includes('今回は最大HP＋1'));assert(info(herbFull).includes('満腹度＋5'));
+  assert(info(make('bigRice')).includes('今回は最大満腹度＋4'));s.food=s.foodMax=199;assert(info(make('bigRice')).includes('今回は最大満腹度＋1'));
+  s.aliases.herb='白い草';assert(!info(herbFull).includes('最大HP'));
   fresh();s.log=[];say('一つ前');say('浮遊が必要だ。','red');say('浮遊が必要だ。','red');hud();
   assert($('log').innerHTML.includes('×2')&&$('log').innerHTML.includes('一つ前'));assert.equal(s.log.length,3);
   s.turn++;say('浮遊が必要だ。','red');hud();assert(!$('log').innerHTML.includes('×3'));

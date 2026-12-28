@@ -45,7 +45,7 @@ reset();foe=spawn(p-1,'rat');foe.sleep=3;s.face=1;s.traps=[{k:'spike',p:p+1}];at
 foe.sleep=0;s.rnd=1;s.face=-1;attack();assert.equal(foe.hp,foe.max);assert.equal(s.turn,2);
 reset();let power=atk();use(addNew('poison'));assert.equal(s.str,7);assert(atk()<power);use(addNew('herb'));assert.equal(atk(),power);
 use(addNew('strengthHerb'));assert.equal(s.strMax,9);assert(atk()>power);
-use(addNew('bigRice'));assert.equal(s.foodMax,101);reload();assert.equal(s.food,101);assert.equal(s.str,9);
+use(addNew('bigRice'));assert.equal(s.foodMax,104);reload();assert.equal(s.food,104);assert.equal(s.str,9);
 let shield=addNew('towerShield');s.shield=shield.uid;assert.equal(taken(20),14);assert.equal(taken(40),28);
 reset();s.hp=8;for(let i=0;i<9;i++)brace();assert.equal(s.hp,11);assert.equal(s.food,100);tick();assert.equal(s.food,99);
 reset();foe=spawn(p+3,'rat');promote(foe);assert(foe.ascended&&foe.fast&&foe.power);act(foe);assert.equal(dist(p,foe.p),1);assert(effects.some(v=>v.via));foe.slow=2;let hp=s.hp;act(foe);assert.equal(s.hp,hp);
@@ -181,6 +181,33 @@ for(const [base,donor,mark] of [['ironSword','potion','club'],['ironSword','knoc
  s.recovery=3;assert(!decode(raw()));s.recovery=1;s.friend={lv:1,hp:10,xp:-1};assert(!decode(raw()))
 }
 console.log('Direction, corners, recovery, partner, floor throws, mixed materials, tripping, deep blasts and shop floor OK');
+{
+ const gains={rice:3,bigRice:4,roast:2,royalMeal:5,staleRice:0,berry:1,mushroom:1,honey:2,seed:2,hardBread:2,driedMeat:2};
+ assert.deepEqual(Object.keys(gains).sort(),group('food').sort());
+ for(const where of ['bag','floor','jar']){
+  const eat=(id,blessed=false)=>{
+   const o=make(id);o.blessed=blessed;let jar;
+   if(where==='bag')add(o);
+   else if(where==='floor'){o.p=s.p;s.loot.push(o)}
+   else{jar=addNew('cacheJar');jar.contents=[o]}
+   use(o,null,jar);assert.equal(s.turn,1);assert(!item(s.p)&&!s.bag.includes(o)&&!jar?.contents.length);reload()
+  };
+  for(const id of group('grass')){
+   reset();s.food=41;eat(id);assert.equal(s.food,46,id);
+   if(id==='herb'){assert.equal(s.max,25);assert.equal(s.hp,25)}
+  }
+  for(const blessed of [true,false]){
+   reset();s.hp=23;s.food=70;eat('herb',blessed);assert.equal(s.hp,24);assert.equal(s.max,24);assert.equal(s.food,blessed?78:75);
+   reset();s.food=99;eat('bigRice',blessed);assert.equal(s.foodMax,100);assert.equal(s.food,100)
+  }
+  for(const [id,n] of Object.entries(gains)){
+   reset();s.food=s.foodMax=113;eat(id);assert.equal(s.foodMax,113+n,id);assert.equal(s.food,113+n,id);
+   assert.equal(s.hp,id==='staleRice'?22:24)
+  }
+  for(const n of [199,200]){reset();s.food=s.foodMax=n;eat('royalMeal');assert.equal(s.foodMax,200);assert.equal(s.food,200)}
+ }
+ console.log('Grass and food, full and partial, blessings, 200 cap, inventory, ground, storage and reload OK')
+}
 let count=0,water=0,fast=0,shops=0,swallow=0;
 for(let seed=1;seed<=20;seed++){
  newRun('abyss',seed,false);assert(s.loot.some(o=>o.id==='identifyScroll'));assert(s.loot.some(o=>unknown(o)&&kind(o)==='staff'));

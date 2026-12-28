@@ -1520,6 +1520,8 @@ const eq=k=>s.bag.find(o=>o.uid===s[k]),worn=o=>['weapon','shield','bracelet'].s
  pot=()=>(abyssRun()?ABYSS.lampCost:3)-gift('ash');
 function heal(n){const a=s.hp;s.hp=Math.min(s.max,s.hp+n);if(s.hp>a)fx(s.p,'heal','+'+(s.hp-a))}
 function weaken(){s.str=Math.max(1,(s.str??8)-1);say('力が '+s.str+' に下がった。薬草で回復。','red')}
+const foodGrowth={seed:2,rice:3,bigRice:4,driedMeat:2,berry:1,mushroom:1,honey:2,hardBread:2,staleRice:0,royalMeal:5,roast:2};
+const growthAtFull=id=>Math.min(foodGrowth[id]||0,200-(s.foodMax??100));
 function feed(n){
  const before=s.food;s.food=clamp(before+n,0,s.foodMax??100);
  if(n<0)for(const level of [0,10,20])if(before>level&&s.food<=level){
@@ -1913,7 +1915,7 @@ Object.assign(itemDefs,{
  coins:{name:'金貨',kind:'money',value:1,desc:'足元からひと山投げられる。威力は金額の1/5、最大30。拾うと財布へ。'},
  forgeJar:{name:'鍛冶の壺',kind:'jar',jarEffect:'forge',value:85,desc:'選んだ武器か盾を一段強化する。上限は装備ごとに異なる。'},
  emberSeed:{name:'不死鳥の灯種',kind:'treasure',value:200,desc:'力尽きた時、自動でHPを半分回復して蘇る。'},
- herb:{name:'薬草',kind:'grass',effect:'heal',value:12,desc:'力を戻し最大HPの15％を回復する。回復量は9〜18。'},
+ herb:{name:'薬草',kind:'grass',effect:'heal',value:12,desc:'力を戻し、HPを最大値の15％回復（9〜18）。全快時は最大HP＋1。'},
  scroll:{name:'星読みの巻物',kind:'scroll',effect:'stars',value:35,desc:'この階の地形と罠をすべて明かす。'}
 });
 for(let [id,desc] of Object.entries({
@@ -2136,14 +2138,24 @@ function use(o,t,source){
  if(['treasure','material'].includes(k)||containerJar(o)){if(containerJar(o)){identify(o);tick()}return}
  if(['identify','change','forge'].includes(a)&&!targets(o).includes(t)||a==='identifyJar'&&!targets(o).length){say('対象になる道具がない。');return}
  let was=unknown(o);identify(o);if(!['heal','healJar','life'].includes(a)&&k!=='heal')fx(s.p,'use','',s.p,k);if(!was)say(baseName(o)+'を使った。');
- if(k==='grass')feed(3);
+ // Check fullness before any blessing or recovery from this item.
+ const growHP=o.id==='herb'&&s.hp===s.max;
+ const growFood=k==='food'&&s.food===(s.foodMax??100)?growthAtFull(o.id):0;
+ if(k==='grass')feed(5);
  if(k==='escape'||a==='escape'){take(o);finish('return','帰還の術');return}
  if(o.id==='wing')s.float=21;
  if(o.id==='beastLeaf')s.beast=13;
  if(o.id==='pickJar'){let p=s.p;for(let n=0;n<3;n++){p+=s.face;if(on(p))break;excavate(p)}}
  if(o.id==='purify'){for(const i of s.bag)delete i.cursed;say('呪いが解けた。','gold')}
  if(o.blessed){heal(5);feed(3)}
- if(k==='food'){if(s.food===(s.foodMax??100)&&o.id!=='staleRice'){s.foodMax=Math.min(200,s.food+ (o.id==='royalMeal'?5:1));say('最大満腹度 '+s.foodMax+'％','gold')}feed(d.foodGain||25);if(o.id==='staleRice')s.hp=Math.max(1,s.hp-2);say('満腹度が '+s.food+'％ になった。')}
+ if(k==='food'){
+  if(growFood)s.foodMax=s.food+growFood;
+  feed(d.foodGain||25);
+  if(o.id==='staleRice')s.hp=Math.max(1,s.hp-2);
+  if(growFood)say('最大満腹度 ＋'+growFood+'　'+s.foodMax+'％','gold');
+  else say('満腹度が '+s.food+'％ になった。')
+ }
+ if(growHP){s.max++;say('最大HP ＋1　'+s.max,'gold')}
  if(k==='heal'||a==='heal'||a==='healJar')heal(a==='healJar'?Math.ceil(s.max/2):restore(o.id));
  if(o.id==='poison'&&!band('poison')){weaken();hurt(3,'毒草')}
  if(o.id==='herb'||o.id==='purify'){s.str=s.strMax??8;s.weak=0}
@@ -4798,7 +4810,7 @@ function help(){
  sub('敵の動きを読む')+para('全体地図の下に見える敵の状態を表示。敵は視界から外れると最後に見た場所を捜す。橙の点線は敵の射線。仲間が遮ると横に動く。残像が見えた敵だけが惑わされる。')+
  sub('練習場')+action('黒髪の歩行を確認',()=>location.assign('?practice=walk'))+pair(action('罠を試す',()=>location.assign('?practice=traps')),action('自由配置',()=>location.assign('?practice=free')))+sub('罠を使う')+para('見つけた罠には方向キーで壊すか踏むかを選べる。杖で敵を押すと途中の罠を起動。針床はダメージ、腹減りは鈍足、落とし穴は足止め、鳴子は仲間を呼び、転移は敵を飛ばす。')+
  sub('異種合成と足元')+para('武器には吹き飛ばしの杖・回復薬、盾には浮羽草・鉄の石が使える。金貨は拾わず足元から投げると武器になる。無明の10階からは転び石にも注意。★保護と装備中の品は落とさない。')+
- sub('灯術と回復')+para('メニューの「灯術」で灯環の波か残像を発動。自分で敵を倒すと灯が1個たまる。満腹度が残っていれば、歩行・足踏み・素振りを合わせて3回でHPが回復。満腹時の食事で上限も伸びる。満腹度は通常10手で1減り、0だと毎手ダメージ。草は満腹度も3回復する。赤い予告からは次の一手で離れよう。守り手は長い眠りや転移に強い。')+
+ sub('灯術と回復')+para('メニューの「灯術」で灯環の波か残像を発動。自分で敵を倒すと灯が1個たまる。満腹度が残っていれば、歩行・足踏み・素振りを合わせて3回でHPが回復。満腹時の食事で上限も伸びる。満腹度は通常10手で1減り、0だと毎手ダメージ。草は満腹度も5回復する。HP全快時の薬草は最大HP＋1。満腹時の食料は種類に応じて最大満腹度＋1〜5（上限200、古いおにぎりを除く）。赤い予告からは次の一手で離れよう。守り手は長い眠りや転移に強い。')+
  (s.vesselRules===2?sub('壺を使い分ける')+para('道具一覧で壺を選ぶと中身が開きます。中の品を選んで直接使うか、右の「出す」で取り出します。入れたい品から「壺に入れる」を選ぶと、足元の壺も選べます。単品はタップですぐ投入。足元の品も直接選べます。旅籠の壺の中身を選ぶと、手持ちが満杯でも足元に置くか、足元の品と交換できます。壺から直接投げたり、矢を射ることもできます。壺の数字は残り枠／容量です。複数選択では選んだ順にまとめて入れます。装備中や★保護中の品は入れられません。')+
  para('旅籠の壺はまとめて出し入れできます。足元の金貨も収納でき、取り出すと所持金に加算されます。食料・草・薬と一部の巻物は、手持ちが満杯でも壺から直接使えます。残り回数のある壺は最後の使用で砕けます。')+
  para('継火の壺は最初の武器・盾・杖が土台。次に同じ種類の装備か同名の杖を入れます。武器と回復薬など、異なる種類でも印が付く組み合わせがあります。素材は消え、使った枠は戻りません。')+
@@ -4861,7 +4873,9 @@ function mapDialog(){
 function info(o){
  if(unknown(o))return (s.notes?.[o.id]?.memo||'')+'　正体不明。使うか識別すると、同じ名の品も判明する。';
  let extra='';
- if(['potion','herb'].includes(o.id))extra='今回の回復量 '+Math.min(s.max-s.hp,restore(o.id));
+ if(['potion','herb'].includes(o.id))extra=o.id==='herb'&&s.hp===s.max?'今回は最大HP＋1':'今回の回復量 '+Math.min(s.max-s.hp,restore(o.id));
+ if(kind(o)==='grass')extra+=(extra?'　':'')+'満腹度＋5';
+ if(kind(o)==='food'&&foodGrowth[o.id])extra=growthAtFull(o.id)?(s.food===(s.foodMax??100)?'今回は':'満腹時は')+'最大満腹度＋'+growthAtFull(o.id):'最大満腹度は上限の200％';
  if(o.id==='lightningStaff'||o.id==='blastJar')extra='現在の威力 '+(o.id==='blastJar'?blastLocal():bolt());
  if(kind(o)==='throw'&&throwBoost(o))extra='投げた時の追加ダメージ ＋'+throwBoost(o);
  return (o.unchecked?'個体未識別。祝福・呪い・強化値は未確認。':'')+vesselDesc(o)+(extra?'　'+extra:'')
