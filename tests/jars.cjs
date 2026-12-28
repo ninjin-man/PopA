@@ -37,10 +37,43 @@ reset();j=addNew('fusionJar');base=addNew('knockStaff');base.left=7;donor=addNew
 reset();j=addNew('fusionJar');base=addNew('ironShield');donor=addNew('ironStone',5);assert(packJar(j,base));assert(packJar(j,donor));assert.equal(donor.n,4);assert.equal(j.contents[0].seal,'spikedShield');assert(!packJar(j,donor));valid();
 reset();j=addNew('cacheJar');o=addNew('potion');assert(packJar(j,o));const here=s.p;
 // Completely obstruct placement without corrupting the save: rejected break is atomic.
-s.features=[here,...dirs.map(d=>here+d)].filter(on).map(p=>({k:'spring',p}));const b=raw();assert(!breakJar(j));assert(s.bag.includes(j));assert.equal(j.contents[0].uid,o.uid);s.features=[];
+s.features=s.tiles.map((v,i)=>i).filter(on).map(p=>({k:'spring',p}));const b=raw();assert(!breakJar(j));assert(s.bag.includes(j));assert.equal(j.contents[0].uid,o.uid);s.features=[];
 j.pin=true;assert(!breakJar(j));j.pin=false;assert(breakJar(j));assert.equal(s.loot.filter(i=>i.uid===o.uid).length,1);valid();
 reset();j=addNew('cacheJar');o=addNew('potion');assert(packJar(j,o));const t=s.turn;const wall=dirs.find(d=>!step(s.p,d));
 if(wall)s.face=wall;else{s.face=1;s.tiles[s.p+1]=0}toss(j);assert.equal(s.turn,t+1);assert(!s.bag.includes(j));assert.equal(s.loot.filter(i=>i.uid===o.uid).length,1);valid();
+for(const target of ['wall','enemy','ally','shop','wanderer'])for(const id of group('jar')){
+ reset();s.face=1;const pos=s.p+2,v=addNew(id),behind=spawn(pos+1,'tank');behind.sleep=10;
+ if(target==='wall')s.tiles[pos]=0;
+ if(target==='enemy')spawn(pos,'tank').sleep=10;
+ if(target==='ally'){s.friend={lv:1,hp:10,follow:true};s.companionPos=pos}
+ if(target==='shop'){s.features.push({p:pos,k:'shop',keeper:true});s.shopZone=room(pos)}
+ if(target==='wanderer')s.features.push({p:pos,k:'wanderer'});
+ const hitAt=target==='wall'?pos-1:pos;
+ assert.equal(jarFlight().p,hitAt);
+ toss(v);assert(!s.bag.includes(v));assert(!s.loot.some(i=>i.uid===v.uid));
+ assert.equal(s.turn,1);assert(effects.some(f=>f.type==='shatter'&&f.p===hitAt));assert.equal(behind.hp,behind.max);valid()
+}
+{
+ reset();s.face=1;const bag=addNew('cacheJar'),v=addNew('healJar');assert(packJar(bag,v));
+ s.features=[{k:'shop',p:s.p+1,keeper:true}];s.shopZone=room(s.p);toss(bag.contents[0],bag);
+ assert.equal(s.turn,1);assert(!bag.contents.length);assert(s.bag.includes(bag));valid()
+}
+{
+ reset();s.face=1;const jar=addNew('cacheJar');jar.jarCap=5;
+ for(let i=0;i<5;i++)assert(packJar(jar,addNew('sword')));
+ const ids=jar.contents.map(o=>o.uid),center=s.p+1;
+ s.features=[{k:'shop',p:center,keeper:true}];s.shopZone=room(s.p);
+ s.stock=dirs.filter(d=>d!==W).map(d=>({...make('rice'),p:center+d}));
+ toss(jar);assert.equal(s.turn,1);assert.equal(new Set(s.loot.map(o=>o.p)).size,5);
+ assert(s.loot.every(i=>ids.includes(i.uid)&&!marketItem(i.p)&&i.p!==center));reload();
+ assert(ids.every(id=>s.loot.filter(o=>o.uid===id).length===1))
+}
+{
+ reset();const jar=addNew('cacheJar');assert(packJar(jar,addNew('rice')));s.face=1;
+ for(let i=1;i<=9;i++)s.tiles[s.p+i]=1;
+ toss(jar);assert.equal(item(s.p+8).uid,jar.uid);assert.equal(item(s.p+8).contents[0].id,'rice');assert.equal(s.turn,1);
+}
+console.log('All jar types, wall, enemy, ally, keeper, traveler, occupied landing, nested throw and range OK');
 reset();j=addNew('cacheJar');o=addNew('potion');drop(j);assert(item(s.p)?.uid===j.uid);let ground=item(s.p);assert(packJar(ground,o));assert(unpackJar(ground,o));assert(!packJar(j,o));valid();
 reset();j=addNew('fusionJar');base=addNew('ironSword');base.ic=true;j.ic=true;assert(packJar(j,base));j.jarName='継承';finish('return','test');const key=stockpile()[0].key;assert(packPlan('artisan',[key],0,false));assert(depart('trail',[key],0,false));j=s.bag.find(o=>o.id==='fusionJar');assert.equal(j.jarName,'継承');assert.equal(jarUsed(j),1);assert(j.contents[0].ic);valid();
 reset();j=addNew('cacheJar');j.ic=true;assert(packJar(j,addNew('potion')));finish('return','test');assert(!packPlan('artisan',[stockpile()[0].key],0,false));

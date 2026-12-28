@@ -818,7 +818,7 @@ const EX={warning:900,limit:1000,trapCost:2,expand:800,research:3,repair:50,evol
  trapMs:800,noteMs:1750,dart:4,spike:4,hunger:12,companionHP:32};
 Object.assign(itemDefs,{
  cacheJar:{kind:'jar',name:'旅籠の壺',value:110,desc:'道具を収納し、自由に取り出せる。収納用の壺は入れ子不可。'},
- fusionJar:{kind:'jar',name:'継火の壺',value:190,desc:'最初の品を土台に、装備の印・強化値や同種の杖の残数を継ぐ。中身を出すには割る。'},
+ fusionJar:{kind:'jar',name:'継火の壺',value:190,desc:'最初の品を土台に、装備の印・強化値や同種の杖の残数を継ぐ。壁や相手に投げ当てて中身を出す。'},
  purify:{kind:'scroll',name:'解呪の巻物',value:50,desc:'手荷物の呪いをまとめて解く。'},
  roast:{kind:'food',name:'焼きおにぎり',value:25,foodGain:55,desc:'満腹度を55回復。'},
  wing:{kind:'grass',name:'浮羽草',value:40,desc:'20手の間、水路・風穴・床罠を飛び越える。'},
@@ -898,7 +898,7 @@ const sealedIds=['identifyJar','forgeJar','changeJar'];
 const presses={healJar:2,sleepJar:2,foodJar:2,guardJar:2,blastJar:3,mapJar:3,pickJar:3,riskJar:2};
 const containerJar=o=>!!o&&(['cacheJar','fusionJar'].includes(o.id)||o.sealed===true);
 function vesselDesc(o){
- if(o.sealed)return ({identifyJar:'入れた道具の正体が分かる。',changeJar:'入れた道具1個を別の道具に変える。元には戻せない。',forgeJar:'入れた武器か盾を＋1鍛える。'})[o.id]+' 割って取り出す。';
+ if(o.sealed)return ({identifyJar:'入れた道具の正体が分かる。',changeJar:'入れた道具1個を別の道具に変える。元には戻せない。',forgeJar:'入れた武器か盾を＋1鍛える。'})[o.id]+' 壁や相手に投げ当てて取り出す。';
  return itemDefs[o.id].desc+(o.uses?' 残り'+o.uses+'回。最後に壺は砕ける。':'')
 }
 function emptyStoredJar(j,o){
@@ -1018,11 +1018,24 @@ function unpackJar(j,o){
  j.contents.splice(j.contents.indexOf(o),1);add(o);say(label(o)+'を取り出した。','gold');return true
 }
 const dropOrder=[W,1,-W,-1,W+1,1-W,-W-1,W-1];
-function breakJar(j,center=s.p){
- if(!jarAccessible(j)||j.pin||j.contents?.some(o=>o.pin))return false;
- const spots=[...new Set([center,...dropOrder.map(d=>center+d)])].filter(p=>on(p)&&terrain(p)&&!enemy(p)&&!feature(p)&&(!item(p)||item(p)===j)&&!trap(p)&&!marketItem(p)&&(!diag(p-center)||step(center,p-center)));
- if(spots.length<(j.contents?.length||0)){say('周囲に空きが足りない。');return false}
- take(j,true);for(const i of j.contents||[])s.loot.push({...i,p:spots.shift()});say(baseName(j)+'を割った。','gold');return true
+// Plan every landing before removing the vessel. Never scatter through a closed corner.
+function jarSpots(j,center){
+ const spots=[],queue=new Set([center]),needed=j.contents?.length||0;
+ for(const p of queue){
+  if(spots.length>=needed)break;
+  if(terrain(p)&&!enemy(p)&&!feature(p)&&(!item(p)||item(p)===j)&&!trap(p)&&!marketItem(p))spots.push(p);
+  for(const d of dropOrder)if(step(p,d)&&terrain(p+d))queue.add(p+d)
+ }
+ return spots.length===needed?spots:null
+}
+function breakJar(j,center=s.p,source=null){
+ if(kind(j)!=='jar'||j.pin||j.contents?.some(o=>o.pin))return false;
+ if(source?source.id!=='cacheJar'||!jarAccessible(source)||!source.contents?.includes(j):!s.bag.includes(j)&&item(s.p)!==j)return false;
+ const spots=jarSpots(j,center);
+ if(!spots){say('中身を落とせる床がない。');return false}
+ if(source)source.contents.splice(source.contents.indexOf(j),1);else take(j,true);
+ for(const [i,o] of (j.contents||[]).entries())s.loot.push({...o,p:spots[i]});
+ say(baseName(j)+'が割れた。','gold');return true
 }
 const powers={rust:'錆霧',swap:'腐食',disarm:'弾き',bewitch:'幻惑',morph:'獣化',split:'分裂',dig:'穿孔',burst:'自爆',mimic:'擬態',drain:'衰弱'};
 const variants={bud:'split',bat:'drain',thief:'disarm',tank:'dig',flare:'burst',leech:'morph',spitter:'rust',mist:'bewitch',hungry:'swap',rat:'mimic'};
@@ -1894,17 +1907,34 @@ function drop(o){
 const restore=id=>id==='potion'?clamp(Math.ceil(s.max/4),15,30):clamp(Math.ceil(s.max*.15),9,18),
  throwBoost=o=>4*gift('star')+(o.id==='arrow'?Math.floor((s.str??8)/2+s.lv*.4):0)+(['stone','ironStone','heavyRock','silverNeedle'].includes(o.id)?Math.min(6,Math.floor(s.lv/6)):0),
  bolt=()=>14+Math.floor(s.lv/2),blastLocal=()=>10+Math.floor(s.lv/3);
-function throwJar(j){
- if(!jarAccessible(j)||j.pin||j.contents?.some(o=>o.pin))return;
- const line=trace(s.p,s.face),p=line.at(-1)??s.p,e=enemy(p);
- const impact=!!e||allyAt(p)||!step(p,s.face);
- if(impact){
-  if(!breakJar(j,p))return;
-  fx(p,'shot','',s.p,'jar');if(e)hit(e,1,'magic');tick();return
+function jarActor(p){
+ const f=feature(p);
+ return !!enemy(p)||allyAt(p)||f?.k==='shop'&&!s.wanted||f?.k==='wanderer'&&!s.friend
+}
+function jarFlight(){
+ const line=[];let p=s.p;
+ for(let i=0;i<8;i++){
+  if(!step(p,s.face))return {p,impact:true};
+  p+=s.face;line.push(p);
+  if(jarActor(p))return {p,impact:true}
  }
- const q=[...line].reverse().find(t=>isFree(t));
- if(q==null){say('落とせる場所がない。');return}
- const object=take(j,true);s.loot.push({...object,p:q});fx(q,'shot','',s.p,'jar');say(label(j)+'を投げた。');tick()
+ return {p:line.reverse().find(isFree),impact:false}
+}
+function throwJar(j,source=null){
+ if(j.pin||j.contents?.some(o=>o.pin)){say('保護中の品は投げられない。');return}
+ if(!source&&!s.bag.includes(j)&&item(s.p)!==j)return;
+ const {p,impact}=jarFlight();
+ if(p==null){say('落とせる場所がない。');return}
+ const e=enemy(p);
+ if(impact){
+  if(!breakJar(j,p,source))return;
+  fx(p,'shot','',s.p,'jar');fx(p,'shatter');
+  if(e)hit(e,1,'magic')
+ }else{
+  const object=source?source.contents.splice(source.contents.indexOf(j),1)[0]:take(j,true);
+  s.loot.push({...object,p});fx(p,'shot','',s.p,'jar');say(label(j)+'を投げた。')
+ }
+ tick()
 }
 function toss(o,source=null){
  if(source&&(o.id==='coins'||!jarAccessible(source)||source.id!=='cacheJar'||!source.contents?.includes(o)||o.pin||containerJar(o)))return;
@@ -1913,7 +1943,7 @@ function toss(o,source=null){
   if(o.n>1){o.n--;return {...o,n:1,uid:++s.uid}}
   return source.contents.splice(source.contents.indexOf(o),1)[0]
  };
- if(containerJar(o))return throwJar(o);
+ if(kind(o)==='jar')return throwJar(o,source);
  const mouth=enemy(trace(s.p,s.face).at(-1));
  if(mouth?.gullet&&!mouth.seal&&(forgeable(o)||kind(o)==='staff')){
   if(o.pin||o.supply||o.n!==1||worn(o)||!source&&!s.bag.includes(o)&&item(s.p)!==o){say('その品は合成できない。');return}
@@ -3514,6 +3544,12 @@ function paintEffect(v,t,A,B){
   glow(g,px,py,12,col+'c0');
   if(!beam&&atlas[m]&&!['archer','spitter'].includes(m))stamp(g,m,px,py,13);
   else{box(g,px-3,py-2,7,5,col);box(g,px-1,py-1,3,3,'#ffffff')}
+ }else if(type==='shatter'){
+  g.globalAlpha=Math.min(1,3*(1-k));
+  for(let i=0;i<11;i++){
+   const a=i*2.4,r=4+(i%4+3)*k*4,dx=Math.cos(a)*r,dy=Math.sin(a)*r*.58-11*wave+9*k*k;
+   pixel(dx,dy,ink,4,3);pixel(dx,dy,i%2?'#90e2cd':'#ffd280',3,2);pixel(dx,dy,ivory,1,1)
+  }
  }else if(type==='vanish'){
   let flip=X(v.p)<X(s.p),size=['bell','king','moon'].includes(m)?46:38;
   if(k<.36){g.globalAlpha=1-k*2;lightStamp(m,x,y-2,size,flip)}
@@ -3780,7 +3816,7 @@ function renderFX(){
   let kind=v.type;
   if(kind==='slash'||kind==='aura'||kind==='beam'||kind==='shot'&&v.from===s.p)delay=kind==='slash'?75:kind==='aura'?80:112;
   let off=0;
-  if(['hit','magic','vanish','victory','crit'].includes(kind))off=delay;
+  if(['hit','magic','vanish','victory','crit','shatter'].includes(kind))off=delay;
   if(kind==='lunge'||kind==='fire'||kind==='shot'&&v.from!==s.p){
    off=delay+20;respond=off+(kind==='lunge'?68:kind==='fire'?58:105)
   }
@@ -3993,7 +4029,7 @@ function explore(){
  expeditionActions(),moreMenu)
 }
 function itemCaution(o){
- if(containerJar(o))return para('投げて壁や敵に当たると壺が割れます。');
+ if(containerJar(o))return para('壁・敵・仲間・店主・旅人に当たると割れます。');
  if(kind(o)!=='jar'||['changeJar','forgeJar','escapeJar'].includes(o.id))return '';
  if(unknown(o))return para('未識別の壺です。効果は不明です。');
  const msg=(o.id==='riskJar'?'周囲に魔物を呼び寄せます。':'')+(o.uses===1?'最後の1回です。使うと壺が砕けます。':'');
@@ -4037,13 +4073,12 @@ function jarMenu(j,back=()=>inventory(0,bagOffset)){
  function manage(){
   show('壺の管理',()=>para(unknown(j)?'未識別の壺':vesselDesc(j))+
    (!unknown(j)?action('名前を付ける',()=>jarRename(j,again)):'')+
-   (s.bag.includes(j)?action('投げる・置く・保護など',()=>detail(j,again)):'')+
-   (!j.pin&&!items.some(o=>o.pin)?action('割って床に出す',()=>confirmAction('壺を割る','壺は失われます。中身は周囲の床に出ます。','割る',()=>run(()=>{if(breakJar(j))tick()}),manage,true),'danger'):''),again)
+   (s.bag.includes(j)?action('置く・保護など',()=>detail(j,again)):''),again)
  }
  show(label(j),()=>'<div class="sealTitle">残り '+free+' 枠<em>容量 '+jarCapacity(j)+' 枠</em></div><div class="jarMeter">'+'<i class="free"></i>'.repeat(free)+'<i></i>'.repeat(jarUsed(j))+'</div>'+ (open?(items.length&&!takeable.length?para('手持ち満杯'+(items.some(o=>storableUse(j,o))?'　使う品を選べます。':'')):''):para(unknown(j)?'未識別の壺':vesselDesc(j)))+
   '<div class="plainList">'+(items.map(o=>'<div class="cargo">'+rowItem(o,()=>inspect(o),open&&!o.pin?(storableUse(j,o)?'使う 〉':'操作 〉'):'詳細')+
    (takeable.includes(o)?action('出す',()=>run(()=>{if(unpackJar(j,o))tick()})):'')+'</div>').join('')||para('空です。'))+'</div>'+
-  pair(free?action('入れる',()=>jarSelect(j,again),'yes'):'',takeable.length>1&&takeable.some((a,i)=>takeable.slice(i+1).some(b=>withdrawPlan(j,[a,b])))?action('複数取出',()=>pickItems(j,again,[],0,true)):'',action('その他',manage)),back)
+  pair(free?action('入れる',()=>jarSelect(j,again),'yes'):'',takeable.length>1&&takeable.some((a,i)=>takeable.slice(i+1).some(b=>withdrawPlan(j,[a,b])))?action('複数取出',()=>pickItems(j,again,[],0,true)):'',action('その他',manage))+throwButton(j,item(s.p)===j),back)
 }
 function jarChoice(j,o){
  const hidden=!!unknown(j),base=j.contents?.[0],uncertain=hidden||j.id==='fusionJar'&&(unknown(o)||base&&unknown(base));
@@ -4105,7 +4140,7 @@ function jarLine(j,items){
   if(items.some(unknown)||j.contents?.some(unknown))return '未識別の品があるため結果は不明です。';
   const p=batchPlan(j,items);return p?p.notes.join('<br>'):'選んだ順に合成できません。'
  }
- return j.id==='changeJar'?'各束から1個ずつ変化。割って回収。':vesselDesc(j)
+ return j.id==='changeJar'?'各束から1個ずつ変化。壁や相手に投げ当てて回収。':vesselDesc(j)
 }
 function pickItems(j,back,chosen=[],offset=0,out=false,autoFill=false){
  if(j&&!jarAccessible(j))return back();
@@ -4180,12 +4215,9 @@ function annotate(o,back){
  },'yes'),back);
  $('nickname').value=note.name||'';$('memo').value=note.memo||''
 }
-function expeditionActions(){
- const face=s.p+s.face,t=trap(face),auto=nearest().find(e=>near(s.p,e.p));
- return pair(action('罠を回収',()=>run(()=>{s.traps.splice(s.traps.indexOf(t),1);(s.plates??=[]).push(t.k);say(marks[t.k]+'を回収。');tick()}),'',!t?.shown||!near(s.p,face)),
- action('罠を置く '+(s.plates?.length||0),()=>show('正面に設置',()=>s.plates.map((k,i)=>action(marks[k],()=>run(()=>{if(!isFree(face))return;s.plates.splice(i,1);s.traps.push({p:face,k,placed:true,shown:true});tick()}))).join(''),explore),'',!s.plates?.length||!isFree(face)||!near(s.p,face)))+
- (s.friend?action(s.friend.follow?'同行者　追従のみ → 攻撃参加':'同行者　攻撃参加 → 追従のみ',()=>{s.friend.follow=!s.friend.follow;if(save())explore()}):'')+
- (auto?action('獣の技を映す　'+(powers[auto.power]||'混乱')+'　灯'+EX.trapCost,()=>run(()=>{
+function beastCommand(){
+ const auto=nearest().find(e=>near(s.p,e.p));
+ return (auto?action('獣の技を映す　'+(powers[auto.power]||'混乱')+'　灯'+EX.trapCost,()=>run(()=>{
   s.energy-=EX.trapCost;auto.spell=[];s.beast=8;
   if(['rust','drain','swap'].includes(auto.power))auto.atk=Math.max(1,auto.atk-3);
   else if(auto.power==='burst')hit(auto,10,'magic');
@@ -4194,7 +4226,14 @@ function expeditionActions(){
   else if(auto.power==='disarm')auto.seal=6;
   else auto.confused=5;
   fx(s.p,'aura','獣映');say('獣の姿を借りた！');tick()
- }),'',s.energy<EX.trapCost):'')+
+ }),'',s.energy<EX.trapCost):'')
+}
+function expeditionActions(){
+ const face=s.p+s.face,t=trap(face);
+ return pair(action('罠を回収',()=>run(()=>{s.traps.splice(s.traps.indexOf(t),1);(s.plates??=[]).push(t.k);say(marks[t.k]+'を回収。');tick()}),'',!t?.shown||!near(s.p,face)),
+ action('罠を置く '+(s.plates?.length||0),()=>show('正面に設置',()=>s.plates.map((k,i)=>action(marks[k],()=>run(()=>{if(!isFree(face))return;s.plates.splice(i,1);s.traps.push({p:face,k,placed:true,shown:true});tick()}))).join(''),explore),'',!s.plates?.length||!isFree(face)||!near(s.p,face)))+
+ (s.friend?action(s.friend.follow?'同行者　追従のみ → 攻撃参加':'同行者　攻撃参加 → 追従のみ',()=>{s.friend.follow=!s.friend.follow;if(save())explore()}):'')+
+ beastCommand()+
  (s.shopZone===room(s.p)&&s.shopZone?action('店の会計',()=>basket()):'')
 }
 function journal(){
@@ -4287,7 +4326,7 @@ function menu(){
  if(practice)return drillMenu();
  if(s.over)return town();
  show('メニュー',()=>'<div class="split">'+action('道具',()=>inventory(0,0,menu))+action('足元',groundDialog)+action('地図',mapDialog)+action('その他',moreMenu)+'</div>'+
- action('印一覧　全'+Object.keys(seals).length+'種',()=>sealGuide(null,menu))+(s.visit?action('裏商人から受け取る',fieldDelivery,'yes'):''))
+ pair(action('灯術　'+s.energy+' / 6',()=>skills(menu)),action('印一覧　全'+Object.keys(seals).length+'種',()=>sealGuide(null,menu)))+(s.visit?action('裏商人から受け取る',fieldDelivery,'yes'):''))
 }
 function moreMenu(){
  show('その他',()=>summary()+sub(modes[s.mode][0]+(s.layout?' ・ '+s.layout:''))+
@@ -4584,11 +4623,11 @@ function help(){
  sub('長押しと地図')+para('上部には直近の2件を表示。履歴はメニューの「その他」から開きます。長押しで直進。見えている床をタップすると探索済みの経路を自動で歩く。もう一度触れると停止。地図では行き先を選び、経路と歩数を確認して「歩く」。敵を新しく発見すると止まる。')+
  sub('敵の動きを読む')+para('全体地図の下に見える敵の状態を表示。敵は視界から外れると最後に見た場所を捜す。橙の点線は敵の射線。仲間が遮ると横に動く。残像が見えた敵だけが惑わされる。')+
  sub('練習場')+action('黒髪の歩行を確認',()=>location.assign('?practice=walk'))+pair(action('罠を試す',()=>location.assign('?practice=traps')),action('自由配置',()=>location.assign('?practice=free')))+sub('罠を使う')+para('見つけた罠には方向キーで壊すか踏むかを選べる。杖で敵を押すと途中の罠を起動。針床はダメージ、腹減りは鈍足、落とし穴は足止め、鳴子は仲間を呼び、転移は敵を飛ばす。')+
- sub('灯術と回復')+para('敵を倒すと灯が1個たまる。満腹度が残っていれば、3手ごとにHPが回復する。満腹時の食事で上限も伸びる。満腹度は通常10手で1減り、0だと毎手ダメージ。草は満腹度も3回復する。赤い予告からは次の一手で離れよう。守り手は長い眠りや転移に強い。')+
+ sub('灯術と回復')+para('メニューの「灯術」で灯環の波か残像を発動。敵を倒すと灯が1個たまる。満腹度が残っていれば、3手ごとにHPが回復する。満腹時の食事で上限も伸びる。満腹度は通常10手で1減り、0だと毎手ダメージ。草は満腹度も3回復する。赤い予告からは次の一手で離れよう。守り手は長い眠りや転移に強い。')+
  (s.vesselRules===2?sub('壺を使い分ける')+para('道具一覧で壺を選ぶと中身が開きます。中の品を選んで直接使うか、右の「出す」で取り出します。入れたい品から「壺に入れる」を選ぶと、足元の壺も選べます。単品はタップですぐ投入。足元の品も直接選べます。旅籠の壺の中身を選ぶと、手持ちが満杯でも足元に置くか、足元の品と交換できます。壺から直接投げたり、矢を射ることもできます。壺の数字は残り枠／容量です。複数選択では選んだ順にまとめて入れます。装備中や★保護中の品は入れられません。')+
  para('旅籠の壺はまとめて出し入れできます。足元の金貨も収納でき、取り出すと所持金に加算されます。食料・草・薬と一部の巻物は、手持ちが満杯でも壺から直接使えます。残り回数のある壺は最後の使用で砕けます。')+
  para('継火の壺は最初の武器・盾・杖が土台。次に同じ種類の装備か同名の杖を入れます。武器と回復薬など、異なる種類でも印が付く組み合わせがあります。素材は消え、使った枠は戻りません。')+
- para('封入した品は壺を割ると周囲に落ちます。空きがない場所では割れません。中身を残したままの売却・投棄はできません。街に持ち帰れば倉庫でも取り出せます。'):'')+
+ para('壺を投げると壁や敵、仲間、店主、旅人に当たって割れ、中身が近くの床に落ちます。8マス飛んでも当たらなければ壺のまま落ちます。中身を残したままの売却・投棄はできません。街に持ち帰れば倉庫でも取り出せます。'):'')+
  sub('継ぎ火の合成')+para('旅商人や炉で階ごとに一度だけ合成できる。装備中の武器・盾に同じ種類の品を重ねよう。強化値は合算。素材の固有印と継承印は重複を除き、すべて引き継ぐ。印をタップすると効果と素材を確認できる。')+sub('帰還と保存')+para('各階の出発地点に立つと帰還できる。灯環・工匠では全品を識別して預け、所持金は銀行へ。支給品は売値0G。敗北すると今回の持ち物を失う。')+
  para('自動保存はこのブラウザだけに残る。記録が読めない時は、前回の予備記録から復旧する。サイトデータの消去やプライベートブラウズに注意。'),moreMenu)
 }
@@ -4740,15 +4779,15 @@ function detail(o,returnJar=null){
  (containerJar(o)?'':!['throw','treasure','material'].includes(k)?pair(action(useText+(k==='staff'?' ・ '+aim:''),useAction,'yes',o.left===0)): '')+
  (!containerJar(o)&&!o.pin&&!worn(o)&&(s.bag.some(containerJar)||containerJar(item(s.p)))?action('壺に入れる',()=>chooseVessel(o,back)):'')+
  (['staff','throw'].includes(k)&&(!o.pin||k==='staff')&&o.left!==0?pair(action(ready()?.uid===o.uid?'すぐ使う道具に登録中':'すぐ使う道具に登録',()=>assign(o),'',ready()?.uid===o.uid)):'')+
- pair(throwButton(o),action('置く',()=>run(()=>drop(o)), '',!!(o.pin||worn(o)&&o.cursed||item(s.p)||feature(s.p)||trap(s.p))))+
+ pair(returnJar?'':throwButton(o),action('置く',()=>run(()=>drop(o)), '',!!(o.pin||worn(o)&&o.cursed||item(s.p)||feature(s.p)||trap(s.p))))+
  pair(action('向きを選ぶ',()=>{close();aiming=true;hud()}),action('捨てる',()=>confirmAction('捨てる',label(o)+'を失います。','捨てる',()=>run(()=>{take(o,true);say('道具を手放した。');tick()}),back,true),'',o.pin||o.contents?.length||worn(o)&&o.cursed))+
  pair(action(o.pin?'保護を解除':'保護する',()=>{o.pin=!o.pin;save();hud();back()},o.pin?'yes':'')),returnJar||(()=>inventory(0,bagOffset)))
 }
 function skills(back){
- show('灯術　'+s.energy+' / 6',()=>para('一度に灯を'+pot()+'個使う。魔物を倒すと1個戻る。')+
+ show('灯術　'+s.energy+' / 6',()=>para('灯環の波と残像は灯を'+pot()+'個使う。魔物を倒すと1個戻る。')+
  choice('lamp','灯環の波','隣接する敵すべてに '+(atk()+3)+' ダメージ。さらに一手止める。守り手はその後2手、波の足止めに耐える。',()=>run(()=>lamp('burst')),'発動',s.energy<pot()||!s.mobs.some(e=>near(s.p,e.p)))+
  choice(ribbon?'ribbon64':'herodown','残像','今いる場所に4手の間、魔物を引きつける幻を残す。',()=>run(()=>lamp('decoy')),'発動',s.energy<pot())+
- (s.gifts.length?sub('旅の加護')+s.gifts.map(k=>para(gifts[k].join('　'))).join(''):''),back)
+ beastCommand()+(s.gifts.length?sub('旅の加護（自動）')+s.gifts.map(k=>para(gifts[k].join('　'))).join(''):''),back)
 }
 function offers(){show('新しい灯をひとつ選ぶ',()=>para('この冒険が終わるまで加護が続く。'+(abyssRun()?'　'+(s.gifts.length+1)+' / '+ABYSS.gifts.length+' 回目':''))+s.offer.map(k=>choice('lamp',...gifts[k],()=>{close();chooseGift(k);refresh()})).join(''),null,true)}
 function shop(sell=false){

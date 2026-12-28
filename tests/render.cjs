@@ -94,7 +94,7 @@ function tests(){
  }
  book.base=freshBase();restock();newRun('trail',1234,false);s.mobs=[];s.loot=[];s.features=[];s.traps=[];s.aliases={};s.opened=true;book.motion=false;
  for(const id of ['cacheJar','fusionJar','forgeJar','changeJar','ironSword','spear','potion','bigRice','ironShield','stone'])add(make(id,id==='stone'?4:1));
- menu();assert.equal(commands.length,5);press('その他');press('履歴');close();
+ menu();assert.equal(commands.length,6);press(/^灯術/);assert($('content').innerHTML.includes('残像'));backTo();press('その他');press('履歴');close();
  inventory();press('技・登録');press(/^灯術/);assert.equal(s.turn,0);close();
  function openJar(name){inventory(0);press(new RegExp('^'+name))}
  const initialBag=s.bag;
@@ -129,7 +129,7 @@ function tests(){
  assert.equal(saved().bag.find(i=>i.id==='fusionJar').contents[0].seal,'spear');
  openJar('鍛冶');press('入れる');press(/^鉄の盾/);assert.equal(saved().bag.find(i=>i.id==='forgeJar').contents[0].plus,1);
  inventory(0);press(/^変化の壺/);press('入れる');press(/^投げ石/);assert.equal(saved().bag.find(i=>i.id==='stone').n,3);
- let data=decode(lastRaw);assert(data);book=data.book;s=data.run;reveal();openJar('継火');press('その他');press('割って床に出す');press('割る');assert(saved().loot.some(i=>i.seal==='spear'));assert.equal(saved().turn,7);
+ let data=decode(lastRaw);assert(data);book=data.book;s=data.run;reveal();s.face=dirs.find(d=>{s.face=d;return jarFlight().impact});openJar('継火');press('その他');assert(!$('content').innerHTML.includes('割って床'));backTo();press(/^投げる/);assert(saved().loot.some(i=>i.seal==='spear'));assert.equal(saved().turn,7);
  inventory(0);press(/^投げ石/);press('壺に入れる');press(/^旅籠/);assert.equal(saved().turn,8);
  openJar('旅籠');press(/^大きなおにぎり/);press('食べる');assert.equal(saved().turn,9);assert.equal(saved().bag.find(o=>o.id==='cacheJar').contents.length,1);
  openJar('旅籠');press('入れる');press(/^回復薬/);
@@ -173,6 +173,9 @@ function tests(){
   s.face=dirs.find(d=>step(s.p,d));assert(s.face);reveal()
  }
  {
+  fresh();menu();press(/^灯術/);press(/^残像/);assert.equal(saved().energy,0);assert.equal(saved().turn,1);assert(s.decoy);
+  fresh();spawn(s.p+1,'tank');menu();press(/^灯術/);press(/^灯環の波/);assert.equal(saved().turn,1);assert(s.energy<3);
+  fresh();spawn(s.p+1,'tank');menu();press(/^灯術/);press(/^獣の技を映す/);assert.equal(saved().turn,1);assert.equal(saved().energy,1);assert(s.beast);
   fresh();const weapon=make('spear');weapon.seal='club';add(weapon);s.weapon=weapon.uid;
   inventory();press(/長槍/);press(/^印 2 /);assert($('heading').textContent.includes('全13種'));
   for(const id of sealKeys('weapon'))assert($('content').innerHTML.includes(seals[id][1]));
@@ -213,7 +216,7 @@ function tests(){
   fresh();const o=make(id,id==='stone'?4:1);
   if(ground){s.loot.push({...o,p:s.p});groundDialog()}else{
    add(o);inventory();press(new RegExp('^'+baseName(o)));
-   if(containerJar(o)){press('その他');press('投げる・置く・保護など')}
+   if(containerJar(o))assert(!$('content').innerHTML.includes('割って床'))
   }
   const repeat=press(/^投げる/);assert(!dialog,id);assert.equal(saved().turn,1);repeat();assert.equal(s.turn,1);
   if(id==='stone')assert.equal((ground?item(s.p):s.bag[0]).n,3);
