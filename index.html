@@ -270,6 +270,12 @@ footer{isolation:isolate;border-top:1px solid #99784a}body,main{-webkit-touch-ca
 .jarMeter{display:flex;gap:5px;margin:5px 0}
 .jarMeter i{height:7px;width:23px;border-radius:2px;background:#385069}
 .jarMeter .free{background:#f2cc78}
+#sheet .saleJar{margin:10px 0;border-left:3px solid #c2a161;padding:4px 0 2px 9px;background:#132434}
+#sheet .saleJar h3{font-size:15px;line-height:1.45;color:#ffe0a0;margin:6px 4px 8px;overflow-wrap:anywhere}
+#sheet .saleJar .choice{margin:3px 0}
+#sheet .saleLine strong:before{display:inline-block;width:1.35em;content:'□'}
+#sheet .saleLine.salePick strong:before{content:'✓';color:#a1ffdf}
+#sheet .salePick .choice{border-color:#7be6c5;background:#17443f}
 </style>
 </head>
 <body>
@@ -680,6 +686,7 @@ function validItem(o){
  if(containerJar(o)&&o.n!==1)return false;
  if(o.jarCap!=null&&(!containerJar(o)||!Number.isInteger(o.jarCap)||o.jarCap<3||o.jarCap>5))return false;
  if(o.jarName!=null&&(!containerJar(o)||typeof o.jarName!=='string'||o.jarName.length>16||/[<>&"']/.test(o.jarName)))return false;
+ if(o.spentSlots!=null&&(!(o.sealed||o.id==='fusionJar')||!validAmount(o.spentSlots)||jarFree(o)<0))return false;
  if(o.jarUsed!=null&&(o.id!=='fusionJar'||!validAmount(o.jarUsed)||o.jarUsed>jarCapacity(o)))return false;
  if(o.contents!=null&&(!Array.isArray(o.contents)||!containerJar(o)||o.contents.length>jarCapacity(o)||!o.contents.every(i=>i&&!containerJar(i)&&!i.contents&&validItem(i))))return false;
  if(o.id==='fusionJar'&&((o.contents?.length||0)>1||!!o.contents?.length!==!!o.jarUsed||o.contents?.some(i=>!forgeable(i)&&kind(i)!=='staff')))return false;
@@ -952,7 +959,7 @@ function emptyStoredJar(j,o){
 }
 const jarCapacity=j=>j.jarCap??(j.id==='fusionJar'?3:EX.jar);
 const jarUsed=j=>j.id==='fusionJar'?j.jarUsed||0:j.contents?.length||0;
-const jarFree=j=>jarCapacity(j)-jarUsed(j);
+const jarFree=j=>jarCapacity(j)-jarUsed(j)-(j.spentSlots||0);
 const floorCargo=o=>!!o&&item(s.p)===o&&!containerJar(o)&&!marketItem(s.p);
 function jarSources(){
  const floor=item(s.p),list=s.bag.filter(o=>!containerJar(o));
@@ -1986,11 +1993,27 @@ function place(o,p){
  }
  if(q!=null)s.loot.push({...o,p:q});return q
 }
-const canSellHere=o=>o.id!=='coins'&&!unpaid(o)&&!o.pin&&!o.supply&&!worn(o)&&!o.contents?.length;
+function saleBlock(o,home=false){
+ return o.pin?'保護中':o.supply?'支給品':o.id==='coins'?'金貨':!home&&unpaid(o)?'未払い':!home&&worn(o)?'装備中':''
+}
+const canSellHere=o=>!saleBlock(o)&&!o.contents?.length;
+const canOffer=o=>canSellHere(o)||(!saleBlock(o)&&o.contents?.some(canSellHere));
+function removeSaleContent(j,o){
+ // A sale frees storage space, but cannot recharge an effect or a fusion.
+ if(j.id!=='cacheJar'){
+  j.spentSlots=(j.spentSlots||0)+ (j.id==='fusionJar'?jarUsed(j):1);
+  if(j.id==='fusionJar')delete j.jarUsed
+ }
+ j.contents.splice(j.contents.indexOf(o),1)
+}
+function sellStoredContent(j,o,amount){
+ if(!stockpile().includes(j)||!j.contents?.includes(o)||saleBlock(j,true)||saleBlock(o,true)||resale(o)!==amount)return false;
+ removeSaleContent(j,o);book.base.purse+=amount;return true
+}
 const inShop=()=>s.shopZone&&room(s.p)===s.shopZone&&!s.wanted;
-const floorOffers=()=>inShop()?s.loot.filter(o=>o.onOffer===true&&room(o.p)===s.shopZone&&canSellHere(o)):[];
+const floorOffers=()=>inShop()?s.loot.filter(o=>o.onOffer===true&&room(o.p)===s.shopZone&&canOffer(o)):[];
 function markForSale(o){
- if(o&&inShop()&&room(o.p)===s.shopZone&&canSellHere(o)){
+ if(o&&inShop()&&room(o.p)===s.shopZone&&canOffer(o)){
   o.onOffer=true;say('店主の「まとめ売り」に追加。売る品は自分で選べる。','gold')
  }
 }
@@ -4167,13 +4190,13 @@ function choice(k,title,note,fn,price='',disabled=false){
 const pair=(...a)=>'<div class="buttons">'+a.join('')+'</div>',para=txt=>'<p>'+txt+'</p>',sub=txt=>'<h3>'+txt+'</h3>';
 let itemNav=false;
 function showItem(title,build,back=close){show(title,build,back,true,true)}
-function show(title,build,back,mandatory=false,itemPage=false){
+function show(title,build,back,mandatory=false,itemPage=false,offset=0){
  if(blocked)return;
  itemNav=itemPage;$('sheet').classList.toggle('itemNav',itemPage);
  $('back').textContent=itemPage?'‹ 戻る':'‹';
  $('sheet').classList.toggle('town',!!s.over&&!practice);stop();commands=[];backTo=back;dialog=true;$('veil').hidden=false;$('back').hidden=!back;$('close').hidden=mandatory||!!s.over;
  $('sheet').style.setProperty('--hall',/鍛冶|合成|改造/.test(title)?'#873e24':/商|銀行/.test(title)?'#276452':/倉庫|保管/.test(title)?'#305582':/図鑑|研究/.test(title)?'#67477d':'#625330');
- $('heading').textContent=title;btn('content',build());$('content').scrollTop=0
+ $('heading').textContent=title;btn('content',build());$('content').scrollTop=offset
 }
 function confirmAction(title,txt,yes,fn,back,danger=false){
  let used=false;
@@ -4257,7 +4280,7 @@ function jarMenu(j,back=()=>inventory(0,bagOffset),offset=0){
 function jarChoice(j,o){
  const hidden=!!unknown(j),base=j.contents?.[0],uncertain=hidden||j.id==='fusionJar'&&(unknown(o)||base&&unknown(base));
  const plan=jarPlan(j,o);
- let reason=worn(o)?'装備中':o.pin?'保護中':jarUsed(j)>=jarCapacity(j)?'満杯':'';
+ let reason=worn(o)?'装備中':o.pin?'保護中':!jarFree(j)?'満杯':'';
  if(!reason&&!uncertain&&!plan){
   reason=o.supply?'支給品':j.id==='identifyJar'&&!unknown(o)&&!o.unchecked?'識別済み':
    j.id==='forgeJar'&&forgeable(o)?'上限':j.id==='fusionJar'&&!base?'土台不可':j.id==='fusionJar'?'継承不可':'対象外'
@@ -4449,21 +4472,43 @@ function inventoryTag(o){
  if(!s.shopZone||room(s.p)!==s.shopZone||s.wanted||!canSellHere(o))return tag;
  return (tag?tag+'<br>':'')+'売 '+sellingPrice(o)+' G'
 }
-function sellMany(ids){
+// Keep each sale linked to the actual container, even for identically named jars.
+function saleRows(roots,row,home=false,floor=[]){
+ return roots.map(root=>{
+  const prefix=floor.includes(root)?'床 ・ ':'';
+  const block=saleBlock(root,home);
+  if(!root.contents?.length)return row(root,null,block,prefix);
+  const title=prefix+label(root)+'　中身 '+root.contents.length+'点'+(root.id==='cacheJar'?'':'<small>　売っても残り枠は増えません</small>');
+  return '<section class="saleJar"><h3>'+title+'</h3>'+root.contents.map(o=>row(o,root,block||saleBlock(o,home),'')).join('')+'</section>'
+ }).join('')
+}
+function sellMany(ids,offset=0){
  const floor=floorOffers(),goods=[...floor,...s.bag];
- const list=goods.filter(o=>ids.includes(o.uid)&&canSellHere(o)),total=()=>list.reduce((n,o)=>n+sellingPrice(o),0),g=total();
- const sell=()=>{
-  const available=[...floorOffers(),...s.bag];
-  if(!list.length||s.wanted||s.shopZone&&!inShop()||total()!==g||!list.every(o=>available.includes(o)&&canSellHere(o)))return;
-  for(const o of list){
-   if(s.bag.includes(o))take(o,true);
-   else s.loot.splice(s.loot.indexOf(o),1)
-  }
-  s.gold+=g;say(list.length+'点を売った。＋'+g+' G','gold')
+ const build=()=>{
+  const list=[];
+  const rows=saleRows(goods,(o,jar,block,prefix)=>{
+   const on=!block&&ids.includes(o.uid),value=sellingPrice(o);
+   if(on)list.push({o,jar,value,placed:floor.includes(jar||o)});
+   const toggle=()=>sellMany(on?ids.filter(v=>v!==o.uid):ids.concat(o.uid),$('content').scrollTop);
+   const row=rowItem(o,toggle,prefix+(block||value+' G'),!!block);
+   return block?row:'<div class="saleLine'+(on?' salePick':'')+'">'+row+'</div>'
+  },false,floor);
+  const g=list.reduce((sum,v)=>sum+v.value,0);
+  const sell=()=>{
+   const placedNow=floorOffers();
+   if(!list.length||s.wanted||s.shopZone&&!inShop()||!list.every(({o,jar,value,placed})=>
+    (placed?placedNow:s.bag).includes(jar||o)&&canSellHere(o)&&sellingPrice(o)===value&&
+    (!jar||!saleBlock(jar)&&jar.contents?.includes(o))))return;
+   for(const {o,jar,placed} of list){
+    if(jar)removeSaleContent(jar,o);
+    else if(placed)s.loot.splice(s.loot.indexOf(o),1);
+    else take(o,true)
+   }
+   s.gold+=g;say(list.length+'点を売った。＋'+g+' G','gold')
+  };
+  return '<div class="tools">'+action(list.length+'点を '+g+' G で売る',()=>run(sell),'yes',!list.length||s.wanted)+'</div>'+rows
  };
- show('まとめ売り',()=>action(list.length+'点を '+g+' G で売る',()=>run(sell),'yes',!list.length||s.wanted)+
- goods.map(o=>rowItem(o,()=>sellMany(ids.includes(o.uid)?ids.filter(v=>v!==o.uid):ids.concat(o.uid)),
- (floor.includes(o)?'床 ・ ':'')+(ids.includes(o.uid)?'✓':o.contents?.length?'中身 '+cargoValue(o)+'G／売却不可':sellingPrice(o)+' G'),!canSellHere(o))).join(''),()=>basket())
+ show('まとめ売り',build,()=>basket(),false,false,offset)
 }
 function talkToAlly(){
  const f=s.friend;
@@ -4552,7 +4597,7 @@ function transact(apply,back,next=back){
 function offer(title,description,yes,apply,back,next=back,danger=false){
  confirmAction(title,description,yes,transact(apply,back,next),back,danger)
 }
-function sheet(title,body,back=town){show(title,body,back,true)}
+function sheet(title,body,back=town,offset=0){show(title,body,back,true,false,offset)}
 const homeItem=o=>(o.pin?'★ ':'')+label(o);
 function village(){
  const c=ctx($('village')),rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
@@ -4694,13 +4739,20 @@ function listing(id,rare,back){
  const reason=!space(id)?'倉庫満杯':g>funds()?'残高不足':'';
  return choice(itemIcon(o),itemName(id),note,()=>offer('購入',itemPanel(o,note)+g+' G で購入します。','購入する',()=>buyItem(id,rare),back),g+' G'+(reason?'<br>'+reason:''),!!reason)
 }
-function market(sell=false){
+function market(sell=false,offset=0){
  const back=()=>market(sell),stock=book.base.stock[0];
  const section=(name,ids)=>ids.length?sub(name)+ids.map(id=>listing(id,false,back)).join(''):'';
  sheet('商店　'+funds()+' G',()=>pair(action((sell?'':'✓ ')+'買う',()=>market(),sell?'':'yes'),action((sell?'✓ ':'')+'売る',()=>market(true),sell?'yes':''))+
- (sell?ledger('売却金は街の財布へ')+(stockpile().map(o=>choice(itemIcon(o),homeItem(o),storedInfo(o),()=>offer('売却',homeItem(o)+' を '+resale(o)+' G で売却します。','売る',()=>sellItem(o),back,back,true),o.pin?'保護中':o.supply?'支給品':o.contents?.length?'中身 '+cargoValue(o,true)+'G／売却不可':resale(o)+' G',o.pin||o.contents?.length||!resale(o))).join('')||para('売却できる品はありません。')):
+ (sell?ledger('売却金は街の財布へ')+(saleRows(stockpile(),(o,jar,block)=>{
+  const amount=resale(o),description=(jar?homeItem(jar)+' の中の ':'')+homeItem(o)+' を '+amount+' G で売却します。';
+  const apply=()=>jar?sellStoredContent(jar,o,amount):sellItem(o);
+  return choice(itemIcon(o),homeItem(o),jar?shortInfo(o):storedInfo(o),()=>{
+   const y=$('content').scrollTop,resume=()=>market(true,y);
+   offer('売却',description,'売る',apply,resume,resume,true)
+  },block||amount+' G',!!block||!amount)
+ },true)||para('売却できる品はありません。')):
  section('限定入荷',stock?[stock]:[])+para(stock?'地下'+BASE.refreshFloor+'階以降からの生還で入れ替え。':'限定品は売り切れです。')+
- section('常備品',BASE.fixed)+section('探索で解放',BASE.advanced.filter(id=>goods().includes(id)))))
+ section('常備品',BASE.fixed)+section('探索で解放',BASE.advanced.filter(id=>goods().includes(id)))),town,offset)
 }
 function smithy(){
  sheet('鍛冶屋　'+funds()+' G',()=>ledger('武器と盾　・　倉庫と一時保管から選択')+
@@ -4824,7 +4876,7 @@ function help(){
  show('遊び方',()=>sub('灯を探す旅')+para('各階の階段に乗り「階段」を押す。守り手が封じた階段は討伐で開く。新しい無明の33・66階は戦わずに進める。最後の祭壇で灯を取り戻せば踏破。')+
  sub('一歩ずつ進む')+para('8方向で移動。隣の道具を直接タップで一度だけ拾わずに乗る。足元に道具があるときは「道具」か「足元」から「交換」。手持ちが満杯でも使える。「攻撃」は正面。敵の方向を押すとその場で向きを変える。移動での攻撃は設定でオンにできる。通常攻撃は双方とも外れることがある。仲間には薬草や回復薬を投げて回復。壁への移動、地図、メニュー、向きの変更では時間が進まない。「足踏み」は1手待つ。敵があと1歩で隣に来る時に使おう。壁の角を挟む相手には矢と杖が届く。')+
  sub('狙いをつける')+para('「向き」を押してから方向キーか画面上の敵をタップ。次の攻撃は正面を狙う。被弾時の振り向きは設定で切り替えられる。店主・旅人・リカを正面にすると攻撃が「話す」に変わる。「道具」→「技・登録」から正面の敵にすぐ投げ物や杖を使える。最初は投げ石。持ち物から登録する品を変えられる。矢と杖は壁一つの角越しに届く。投げ石と壺は角を越えない。敵がいない時に攻撃すると正面の罠を探し、もう一度で壊す。')+
- sub('合成と売買')+para('「合」の敵には未装備の武器・盾・杖を投げる。同種の装備や同名の杖のほか、継火の壺と同じ異種素材にも対応。最大3点。倒して回収しよう。売り物は手に取って店内で使用可能。店の部屋で中央の店主をタップして売買。店に置いた品は「まとめ売り」で選べる。未払いがあれば退店時に会計する。使用済みも支払う。盗みや未払いの転移で追われる。追跡中は階段で脱出しよう。')+
+ sub('合成と売買')+para('「合」の敵には未装備の武器・盾・杖を投げる。同種の装備や同名の杖のほか、継火の壺と同じ異種素材にも対応。最大3点。倒して回収しよう。売り物は手に取って店内で使用可能。店の部屋で中央の店主をタップして売買。「まとめ売り」では壺の中身も選べる。売った分だけ旅籠の壺は空きが戻る。ほかの壺の使用枠は戻らない。未払いがあれば退店時に会計する。使用済みも支払う。盗みや未払いの転移で追われる。追跡中は階段で脱出しよう。')+
  sub('長押しと地図')+para('上部には直近の2件を表示。履歴はメニューから直接開けます。長押しで直進。見えている床をタップすると探索済みの経路を自動で歩く。もう一度触れると停止。地図では行き先を選び、経路と歩数を確認して「歩く」。敵を新しく発見すると止まる。')+
  sub('敵の動きを読む')+para('全体地図の下に見える敵の状態を表示。敵は視界から外れると最後に見た場所を捜す。橙の点線は敵の射線。仲間が遮ると横に動く。残像が見えた敵だけが惑わされる。')+
  sub('練習場')+action('黒髪の歩行を確認',()=>location.assign('?practice=walk'))+pair(action('罠を試す',()=>location.assign('?practice=traps')),action('自由配置',()=>location.assign('?practice=free')))+sub('罠を使う')+para('見つけた罠には方向キーで壊すか踏むかを選べる。杖で敵を押すと途中の罠を起動。針床はダメージ、腹減りは鈍足、落とし穴は足止め、鳴子は仲間を呼び、転移は敵を飛ばす。')+
@@ -5003,13 +5055,20 @@ function skills(back){
  beastCommand()+(s.gifts.length?sub('旅の加護（自動）')+s.gifts.map(k=>para(gifts[k].join('　'))).join(''):''),back)
 }
 function offers(){show('新しい灯をひとつ選ぶ',()=>para('この冒険が終わるまで加護が続く。'+(abyssRun()?'　'+(s.gifts.length+1)+' / '+ABYSS.gifts.length+' 回目':''))+s.offer.map(k=>choice('lamp',...gifts[k],()=>{close();chooseGift(k);refresh()})).join(''),null,true)}
-function shop(sell=false){
+function shop(sell=false,offset=0){
  show('旅商人　'+s.gold+' G',()=>pair(action('買う',()=>shop(false),sell?'':'yes'),action('売る',()=>shop(true),sell?'yes':''),action('合成',()=>smith(()=>shop(sell)), '',!s.smelts))+
  para(sell?'装備中・保護中・支給品は売れない。まとめた物は一括で売却。':'売買ではターンが進まない。')+
- (sell?s.bag:s.stock).map(o=>{
-  let priceG=Math.ceil(price(o)*(sell?.6:1.35));
-  return rowItem(o,()=>{trade(o,!sell);refresh();if(!blocked)shop(sell)},sell&&o.contents?.length?'中身 '+cargoValue(o)+'G／売却不可':priceG+' Gで'+(sell?'売る':'買う'),sell?worn(o)||o.pin||o.supply||o.contents?.length:s.gold<priceG||!fits(o))
- }).join(''))
+ (sell?saleRows(s.bag,(o,jar,block)=>{
+  const amount=sellingPrice(o);
+  return rowItem(o,()=>{
+   const y=$('content').scrollTop;
+   if(jar){
+    if(s.wanted||feature(s.p)?.k!=='shop'||!s.bag.includes(jar)||saleBlock(jar)||!jar.contents?.includes(o)||!canSellHere(o)||amount!==sellingPrice(o))return;
+    removeSaleContent(jar,o);s.gold+=amount;say(label(o)+'を売った。','gold')
+   }else trade(o,false);
+   refresh();if(!blocked)shop(true,y)
+  },block||amount+' Gで売る',!!block)
+ }):s.stock.map(o=>rowItem(o,()=>{trade(o,true);refresh();if(!blocked)shop(false)},quote(o)+' Gで買う',s.gold<quote(o)||!fits(o))).join('')),undefined,false,false,offset)
 }
 function groundDialog(){
  if(s.drill==='trap'||s.editing)return drillMenu();

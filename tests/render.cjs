@@ -299,6 +299,42 @@ function tests(){
   assert.equal(s.gold,0);assert.equal(s.loot.length,1);assert.equal(item(s.p).uid,o.uid);
   console.log('Coin power, mixed floor and bag sale, no auto-sale, revalidation and replay OK')
  }
+ {
+  fresh();s.shopZone=room(s.p);
+  const bagJar=make('cacheJar'),floorJar=make('cacheJar'),apple=make('rice'),rod=make('stone',5),held=make('potion'),keep=make('herb');
+  bagJar.contents=[rod,keep];floorJar.contents=[apple];add(bagJar);add(floorJar);add(held);run(()=>drop(floorJar));
+  while(s.bag.length<CAP)add(make('sword'));
+  const oldFree=jarFree(bagJar),turn=s.turn,cost=[apple,rod,held].reduce((t,o)=>t+sellingPrice(o),0);
+  basket();press(/^まとめ売り/);assert($('content').innerHTML.includes('床 ・ 旅籠'));
+  $('content').scrollTop=90;press(/^投げ石/);assert.equal($('content').scrollTop,90);press(/^投げ石/);assert.equal($('content').scrollTop,90);assert.throws(()=>press(/G で売る/),/Missing/);
+  $('content').scrollTop=312;press(/^小さなおにぎり/);press(/^投げ石/);press(/^回復薬/);assert.equal($('content').scrollTop,312);
+  const replay=press('3点を '+cost+' G で売る');replay();assert.equal(s.gold,cost);assert.equal(s.turn,turn);
+  assert.equal(s.bag.length,CAP-1);assert.equal(s.bag[0],bagJar);assert.equal(bagJar.contents.length,1);assert.equal(bagJar.contents[0],keep);
+  assert.equal(jarFree(bagJar),oldFree+1);assert.equal(item(s.p).contents.length,0);assert.equal(saved().gold,cost);
+  fresh();const jar=make('cacheJar'),a=make('rice'),b=make('rice'),c=make('potion');
+  jar.contents=[a,b];add(jar);add(c);
+  sellMany([b.uid,c.uid]);jar.pin=true;press(/^2点を/);assert.equal(s.gold,0);assert(s.bag.includes(c)&&jar.contents.includes(b));
+  jar.pin=false;b.pin=true;sellMany([b.uid]);assert.throws(()=>press(/G で売る/),/Missing/);
+  b.pin=false;s.bill=[{uid:jar.uid}];sellMany([b.uid]);assert.throws(()=>press(/G で売る/),/Missing/);
+  s.bill=[{uid:b.uid}];sellMany([b.uid]);assert.throws(()=>press(/G で売る/),/Missing/);
+  s.bill=[];sellMany([b.uid]);press(/^1点を/);assert.equal(jar.contents.length,1);assert.equal(jar.contents[0],a);
+  for(const id of ['changeJar','identifyJar','forgeJar','fusionJar']){
+   fresh();const j=make(id);add(j);const o=make('ironSword');j.contents=[o];if(id==='fusionJar')j.jarUsed=2;
+   const free=jarFree(j);sellMany([o.uid]);press(/^1点を/);
+   assert.equal(j.contents.length,0);assert.equal(jarFree(j),free);assert.equal(jarFree(saved().bag[0]),free);
+   assert(!validItem({...j,spentSlots:jarCapacity(j)+1}));
+   if(id==='fusionJar'){const base=make('sword');add(base);assert(packJar(j,base));assert.equal(jarFree(j),free-1);assert(validItem(j))}
+  }
+  fresh();s.features=[{k:'shop',p:s.p}];const traderJar=make('cacheJar'),snack=make('rice');traderJar.contents=[snack];add(traderJar);
+  shop(true);$('content').scrollTop=158;press(/^小さなおにぎり/);assert.equal($('content').scrollTop,158);assert.equal(s.gold,sellingPrice(snack));assert.equal(saved().bag[0].contents.length,0);
+  fresh();finish('return','QA');s.atBase=true;book.base=freshBase();restock();
+  const townJar=make('cacheJar'),meal=make('rice');townJar.contents=[meal,make('potion')];shelve(townJar);assert(save());
+  const cash=book.base.purse;market(true);$('content').scrollTop=232;press(/^小さなおにぎり/);press('やめる');assert.equal($('content').scrollTop,232);
+  press(/^小さなおにぎり/);const again=press('売る');again();assert.equal($('content').scrollTop,232);
+  assert.equal(book.base.purse,cash+resale(meal));assert.equal(stockpile()[0].contents.length,1);
+  assert.equal(decode(lastRaw).book.base.store[0].contents[0].id,'potion');
+  console.log('Jar sales: mixed selection, full bag, floor, protection, debt, fixed charges, town, replay and save OK')
+ }
  fresh();finish('return','QA');s.atBase=true;book.base=freshBase();restock();book.bank=10000;assert(save());
  bankScreen();$('amount').value='20';const twice=press('引き出す');twice();assert.equal(book.bank,9980);$('amount').value='20';press('預ける');assert.equal(book.bank,10000);
  const z=make('cacheJar');z.contents=[make('rice')];shelve(z);assert(save());warehouse();press(/^旅籠/);press(/を倉庫へ/);assert(stockpile().some(v=>v.id==='rice'));
